@@ -160,13 +160,8 @@ pub const PromptSource = struct {
         return changed;
     }
 
-    /// Handles one keyboard event. True when the card must be shown again.
-    pub fn handleKey(self: *PromptSource, event: KeyEvent, polkit: *PolkitSource, keyring: *KeyringSource) bool {
-        const key = switch (event) {
-            .key => |key| key,
-            .enter, .leave => return false,
-        };
-        if (key.state == .released) return false;
+    /// Handles one pressed or repeated key. True when the card must be shown again.
+    pub fn handleKey(self: *PromptSource, key: KeyEvent.Key, polkit: *PolkitSource, keyring: *KeyringSource) bool {
         if (key.state == .repeated and isDecisionKey(key.symbol)) return false;
         const input = prompt_state.KeyInput{
             .symbol = key.symbol,
@@ -247,7 +242,7 @@ test "with no backend open nothing is shown and keys do nothing" {
     var source = PromptSource{};
     try std.testing.expect(!source.follow(&polkit, &keyring));
     try std.testing.expect(source.view() == null);
-    const key = KeyEvent{ .key = .{ .symbol = 'a', .text = .{}, .modifiers = .{}, .state = .pressed } };
+    const key = KeyEvent.Key{ .symbol = 'a', .text = .{}, .modifiers = .{}, .state = .pressed };
     try std.testing.expect(!source.handleKey(key, &polkit, &keyring));
     try std.testing.expect(!source.handlePress(.cancel, &polkit, &keyring));
 }

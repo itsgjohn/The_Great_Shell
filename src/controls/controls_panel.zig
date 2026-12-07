@@ -15,9 +15,10 @@ const IconSet = @import("../draw/icon_set.zig").IconSet;
 const Connection = @import("../wayland/connection.zig").Connection;
 const LayerSurface = @import("../wayland/layer_surface.zig").LayerSurface;
 const BufferPair = @import("../wayland/buffer_pair.zig").BufferPair;
-const keyboard_module = @import("../wayland/keyboard.zig");
-const Keyboard = keyboard_module.Keyboard;
+const Keyboard = @import("../wayland/keyboard.zig").Keyboard;
 const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
+const pointer_gesture = @import("../overlays/pointer_gesture.zig");
+const ControlsInput = @import("control_centre.zig").PointerInput;
 const paint_kit = @import("../popout/widgets/paint_kit.zig");
 const card = @import("../popout/widgets/card.zig");
 const Animator = @import("../anim/animator.zig").Animator;
@@ -64,6 +65,8 @@ pub const Panel = struct {
     /// Draws icons from the overlay set's own icon font when the bars have
     /// none, so the set keeps that font open while this panel is shown.
     pub const uses_own_icon_font = true;
+    /// Takes the keyboard while shown: a keyboard overlay.
+    pub const takes_keyboard = true;
 
     allocator: std.mem.Allocator = undefined,
     open: ?OpenSurfaces = null,
@@ -97,12 +100,13 @@ pub const Panel = struct {
             if (open.width == shown.width and open.edge == shown.edge) return;
             self.closeSurfaces();
         }
-        self.openSurfaces(screen.connection, shown) catch |err| {
+        self.openSurfaces(screen, shown) catch |err| {
             std.log.warn("controls: cannot open the panel: {s}", .{@errorName(err)});
         };
     }
 
-    fn openSurfaces(self: *Panel, connection: *const Connection, view: View) !void {
+    fn openSurfaces(self: *Panel, screen: Screen, view: View) !void {
+        const connection = screen.connection;
         if (connection.outputCount() == 0) return;
         // The backdrop is made first, so the panel lies above it.
         const backdrop = try LayerSurface.create(self.allocator, connection, output_index, .{
@@ -124,7 +128,7 @@ pub const Panel = struct {
             .layer = .overlay,
             .keyboard = .exclusive,
         });
-        const keyboard = Keyboard.create(self.allocator, connection) catch |err| blk: {
+        const keyboard = Keyboard.create(self.allocator, connection, screen.key_repeat) catch |err| blk: {
             std.log.warn("controls: no keyboard: {s}", .{@errorName(err)});
             break :blk null;
         };
@@ -190,6 +194,13 @@ pub const Panel = struct {
         return open.panel.id() == surface or open.backdrop.id() == surface;
     }
 
+    /// What the pointer did on the control centre or its backdrop, as its input; null when
+    /// the pointer is elsewhere or the gesture means nothing here.
+    pub fn pointerInput(self: *const Panel, at: pointer_gesture.PointerAt, gesture: pointer_gesture.Gesture) ?ControlsInput {
+        if (!self.isSurface(at.surface)) return null;
+        return pointer_gesture.hoverOrPress(ControlsInput, self.hitAt(at.surface, at.x, at.y), gesture);
+    }
+
     /// What the pointer at `x`, `y` on `surface` is over: the backdrop is
     /// always outside the panel.
     pub fn hitAt(self: *const Panel, surface: SurfaceId, x: f64, y: f64) Hit {
@@ -201,32 +212,19 @@ pub const Panel = struct {
         return section_content.hitAt(&layout, &view, x, y);
     }
 
-    /// The panel's height once the compositor gave it, else null.
-    pub fn panelHeight(self: *const Panel) ?u32 {
+    /// What the control centre needs with each key: the panel's height
+    /// once the compositor gave it, else null.
+    pub fn keyContext(self: *const Panel) ?u32 {
         const open = self.open orelse return null;
         const size = open.panel.size() orelse return null;
         return size.height;
     }
 
-    /// The oldest key event not yet handled, or null.
-    pub fn nextKey(self: *Panel) ?keyboard_module.KeyEvent {
+    /// The keyboard while shown, for the overlay set's key drain and
+    /// repeat timer; null while hidden or when it could not be opened.
+    pub fn keyboardInUse(self: *const Panel) ?*Keyboard {
         const open = self.open orelse return null;
-        const keyboard = open.keyboard orelse return null;
-        return keyboard.nextEvent();
-    }
-
-    /// The key repeat timer to poll while shown, or null.
-    pub fn repeatFd(self: *const Panel) ?std.posix.fd_t {
-        const open = self.open orelse return null;
-        const keyboard = open.keyboard orelse return null;
-        return keyboard.repeatFd();
-    }
-
-    /// Queues the key repeats that are due; call when `repeatFd` is ready.
-    pub fn handleRepeatTimer(self: *Panel) void {
-        const open = self.open orelse return;
-        const keyboard = open.keyboard orelse return;
-        keyboard.handleRepeatTimer();
+        return open.keyboard;
     }
 
     /// Draws the backdrop and the panel when the compositor asked, what is

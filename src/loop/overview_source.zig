@@ -110,14 +110,9 @@ pub const OverviewSource = struct {
         return true;
     }
 
-    /// Handles one keyboard event. True when the panel must be shown the
+    /// Handles one pressed or repeated key. True when the panel must be shown the
     /// overview again.
-    pub fn handleKey(self: *OverviewSource, event: KeyEvent) bool {
-        const key = switch (event) {
-            .key => |key| key,
-            .enter, .leave => return false,
-        };
-        if (key.state == .released) return false;
+    pub fn handleKey(self: *OverviewSource, key: KeyEvent.Key) bool {
         if (key.state == .repeated and !overview_model.isMovementKey(key.symbol)) return false;
         return self.finish(self.model.handleKey(key.symbol));
     }

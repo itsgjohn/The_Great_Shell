@@ -13,9 +13,9 @@ const IconSet = @import("../draw/icon_set.zig").IconSet;
 const Connection = @import("../wayland/connection.zig").Connection;
 const LayerSurface = @import("../wayland/layer_surface.zig").LayerSurface;
 const BufferPair = @import("../wayland/buffer_pair.zig").BufferPair;
-const keyboard_module = @import("../wayland/keyboard.zig");
-const Keyboard = keyboard_module.Keyboard;
+const Keyboard = @import("../wayland/keyboard.zig").Keyboard;
 const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
+const pointer_gesture = @import("../overlays/pointer_gesture.zig");
 const paint_kit = @import("../popout/widgets/paint_kit.zig");
 const catalog = @import("catalog.zig");
 const settings_layout = @import("settings_layout.zig");
@@ -24,6 +24,13 @@ const settings_window = @import("settings_window.zig");
 
 const View = settings_window.View;
 const Layout = settings_layout.Layout;
+
+/// What the pointer did on the window, with the heights the settings
+/// logic scrolls by.
+pub const PointerInput = struct {
+    input: settings_window.PointerInput,
+    heights: settings_window.Heights,
+};
 
 /// Compositor rules can match the window by this name.
 const namespace = "ryoku-settings";
@@ -51,6 +58,8 @@ const OpenSurface = struct {
 pub const Panel = struct {
     /// Draws no icons from the overlay set's own icon font.
     pub const uses_own_icon_font = false;
+    /// Takes the keyboard while shown: a keyboard overlay.
+    pub const takes_keyboard = true;
 
     allocator: std.mem.Allocator = undefined,
     open: ?OpenSurface = null,
@@ -73,12 +82,13 @@ pub const Panel = struct {
         self.view = view;
         if (view == null) return self.closeSurface();
         self.dirty = true;
-        self.openSurface(screen.connection) catch |err| {
+        self.openSurface(screen) catch |err| {
             std.log.warn("settings: cannot open the window: {s}", .{@errorName(err)});
         };
     }
 
-    fn openSurface(self: *Panel, connection: *const Connection) !void {
+    fn openSurface(self: *Panel, screen: Screen) !void {
+        const connection = screen.connection;
         if (self.open != null or connection.outputCount() == 0) return;
         const surface = try LayerSurface.create(self.allocator, connection, output_index, .{
             .namespace = namespace,
@@ -90,7 +100,7 @@ pub const Panel = struct {
             .keyboard = .exclusive,
         });
         errdefer surface.destroy();
-        const keyboard = Keyboard.create(self.allocator, connection) catch |err| blk: {
+        const keyboard = Keyboard.create(self.allocator, connection, screen.key_repeat) catch |err| blk: {
             std.log.warn("settings: no keyboard: {s}", .{@errorName(err)});
             break :blk null;
         };
@@ -140,10 +150,30 @@ pub const Panel = struct {
         return own == surface;
     }
 
+    /// What the pointer did on the window, with the window's scrolled
+    /// heights the settings logic needs; null when the pointer is elsewhere
+    /// or the gesture means nothing here.
+    pub fn pointerInput(self: *const Panel, at: pointer_gesture.PointerAt, gesture: pointer_gesture.Gesture) ?PointerInput {
+        if (!self.isSurface(at.surface)) return null;
+        const hit = self.hitAt(at.x, at.y);
+        const input: settings_window.PointerInput = switch (gesture) {
+            .hover => .{ .hover = hit },
+            .press => |code| if (code == pointer_gesture.left_button) .{ .press = hit } else return null,
+            .scroll => |axis| if (axis.orientation == .vertical) .{ .scroll = .{ .hit = hit, .amount = axis.value } } else return null,
+            .release, .leave => return null,
+        };
+        return .{ .input = input, .heights = self.heights() };
+    }
+
     /// How tall the section list and the page are on screen, for scrolling.
     pub fn heights(self: *const Panel) settings_window.Heights {
         const layout = self.currentLayout() orelse return default_heights;
         return heightsOf(layout);
+    }
+
+    /// What the settings logic needs with each key: the scrolled heights.
+    pub fn keyContext(self: *const Panel) settings_window.Heights {
+        return self.heights();
     }
 
     /// What the pointer at `x`, `y` on the surface is over.
@@ -160,25 +190,11 @@ pub const Panel = struct {
         return Layout.compute(size.width, size.height, view.scroll);
     }
 
-    /// The oldest key event not yet handled, or null.
-    pub fn nextKey(self: *Panel) ?keyboard_module.KeyEvent {
+    /// The keyboard while shown, for the overlay set's key drain and
+    /// repeat timer; null while hidden or when it could not be opened.
+    pub fn keyboardInUse(self: *const Panel) ?*Keyboard {
         const open = self.open orelse return null;
-        const keyboard = open.keyboard orelse return null;
-        return keyboard.nextEvent();
-    }
-
-    /// The key repeat timer to poll while shown, or null.
-    pub fn repeatFd(self: *const Panel) ?std.posix.fd_t {
-        const open = self.open orelse return null;
-        const keyboard = open.keyboard orelse return null;
-        return keyboard.repeatFd();
-    }
-
-    /// Queues the key repeats that are due; call when `repeatFd` is ready.
-    pub fn handleRepeatTimer(self: *Panel) void {
-        const open = self.open orelse return;
-        const keyboard = open.keyboard orelse return;
-        keyboard.handleRepeatTimer();
+        return open.keyboard;
     }
 
     /// Draws the window when the compositor asked or what it shows changed.

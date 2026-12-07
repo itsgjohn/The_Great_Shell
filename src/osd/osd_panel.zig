@@ -70,6 +70,8 @@ const OpenSurface = struct {
 pub const Panel = struct {
     /// Draws no icons from the overlay set's own icon font.
     pub const uses_own_icon_font = false;
+    /// Never takes the keyboard.
+    pub const takes_keyboard = false;
 
     allocator: std.mem.Allocator = undefined,
     open: ?OpenSurface = null,

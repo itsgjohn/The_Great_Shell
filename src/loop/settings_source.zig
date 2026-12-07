@@ -96,14 +96,9 @@ pub const SettingsSource = struct {
         _ = self.window.command(.show, null);
     }
 
-    /// Handles one keyboard event; `heights` are the window's scrolled
+    /// Handles one pressed or repeated key; `heights` are the window's scrolled
     /// areas. True when the panel must be shown the window again.
-    pub fn handleKey(self: *SettingsSource, event: KeyEvent, heights: settings_window.Heights) bool {
-        const pressed = switch (event) {
-            .key => |key| key,
-            .enter, .leave => return false,
-        };
-        if (pressed.state == .released) return false;
+    pub fn handleKey(self: *SettingsSource, pressed: KeyEvent.Key, heights: settings_window.Heights) bool {
         const key = keys.Key{
             .symbol = pressed.symbol,
             .text = pressed.text.slice(),

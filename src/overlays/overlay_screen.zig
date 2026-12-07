@@ -8,6 +8,7 @@ const schema = @import("../config/schema.zig");
 const Font = @import("../text/font.zig").Font;
 const FontLibrary = @import("../text/font_face.zig").FontLibrary;
 const Connection = @import("../wayland/connection.zig").Connection;
+const KeyRepeat = @import("../wayland/key_repeat.zig").KeyRepeat;
 
 /// The shared things an overlay's `show` may use. Nothing here is owned:
 /// the bar set keeps them alive while it lives.
@@ -22,4 +23,7 @@ pub const Screen = struct {
     /// Opens the extra fonts some overlays draw with.
     library: FontLibrary,
     animation: schema.Animation,
+    /// The overlay set's one key-repeat timer, for the keyboard of a
+    /// keyboard overlay; the set fills it in before each show.
+    key_repeat: ?*KeyRepeat = null,
 };

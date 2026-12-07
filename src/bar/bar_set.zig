@@ -261,16 +261,10 @@ pub const BarSet = struct {
         self.overlays.show(which, self.lentToOverlays(), shown);
     }
 
-    /// The overlay `which`, to read from; every change goes through
-    /// `showOverlay` or the calls below.
-    pub fn overlay(self: *const BarSet, comptime which: OverlaySet.Overlay) *const @FieldType(OverlaySet, @tagName(which)) {
-        return &@field(self.overlays, @tagName(which));
-    }
-
     /// Asks the compositor to lock and makes the lock surfaces; see
     /// `lock_panel.Panel.begin`.
     pub fn beginLock(self: *BarSet) !void {
-        try self.overlays.lock.begin(self.overlayScreen());
+        try self.overlays.beginLock(self.overlayScreen());
     }
 
     /// Hands the wallpaper `image`, the decoded file at `path`, so the next

@@ -26,8 +26,7 @@ const session_lock = @import("../wayland/session_lock.zig");
 const SessionLock = session_lock.SessionLock;
 const LockSurface = @import("../wayland/lock_surface.zig").LockSurface;
 const BufferPair = @import("../wayland/buffer_pair.zig").BufferPair;
-const keyboard_module = @import("../wayland/keyboard.zig");
-const Keyboard = keyboard_module.Keyboard;
+const Keyboard = @import("../wayland/keyboard.zig").Keyboard;
 const paint_kit = @import("../popout/widgets/paint_kit.zig");
 const lock_painter = @import("lock_painter.zig");
 
@@ -54,6 +53,8 @@ const OutputSurface = struct {
 pub const Panel = struct {
     /// Draws no icons from the overlay set's own icon font.
     pub const uses_own_icon_font = false;
+    /// Takes the keyboard while shown: a keyboard overlay.
+    pub const takes_keyboard = true;
 
     allocator: std.mem.Allocator = undefined,
     connection: ?*const Connection = null,
@@ -93,7 +94,7 @@ pub const Panel = struct {
         // From here on the lock is asked for, so a missing surface or
         // keyboard is only logged: the lock must go on (and can be undone).
         self.followOutputs();
-        self.keyboard = Keyboard.create(screen.allocator, screen.connection) catch |err| blk: {
+        self.keyboard = Keyboard.create(screen.allocator, screen.connection, screen.key_repeat) catch |err| blk: {
             std.log.warn("lock: no keyboard: {s}", .{@errorName(err)});
             break :blk null;
         };
@@ -170,22 +171,10 @@ pub const Panel = struct {
         self.surfaces = .empty;
     }
 
-    /// The oldest key event not yet handled, or null.
-    pub fn nextKey(self: *Panel) ?keyboard_module.KeyEvent {
-        const keyboard = self.keyboard orelse return null;
-        return keyboard.nextEvent();
-    }
-
-    /// The key repeat timer to poll while locked, or null.
-    pub fn repeatFd(self: *const Panel) ?std.posix.fd_t {
-        const keyboard = self.keyboard orelse return null;
-        return keyboard.repeatFd();
-    }
-
-    /// Queues the key repeats that are due; call when `repeatFd` is ready.
-    pub fn handleRepeatTimer(self: *Panel) void {
-        const keyboard = self.keyboard orelse return;
-        keyboard.handleRepeatTimer();
+    /// The keyboard while shown, for the overlay set's key drain and
+    /// repeat timer; null while hidden or when it could not be opened.
+    pub fn keyboardInUse(self: *const Panel) ?*Keyboard {
+        return self.keyboard;
     }
 
     /// Follows monitor changes and draws the surfaces that need it.

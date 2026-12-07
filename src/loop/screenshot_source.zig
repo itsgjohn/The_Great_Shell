@@ -22,8 +22,7 @@ const notification_source = @import("notification_source.zig");
 const NotificationSource = notification_source.NotificationSource;
 const notification_module = @import("../notifications/notification.zig");
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
-const PointerEvent = @import("../wayland/pointer.zig").PointerEvent;
-const left_button = @import("../bar/pointer_router.zig").left_button;
+const OverlayPointer = @import("../screenshot/screenshot_overlay.zig").PointerInput;
 const MangoState = @import("../mango/mango_state.zig").MangoState;
 const selection = @import("../screenshot/selection.zig");
 const session_module = @import("../screenshot/screenshot_session.zig");
@@ -189,36 +188,22 @@ pub const ScreenshotSource = struct {
         return ok_reply;
     }
 
-    /// Handles one key event of the overlay; shows the bars what changed.
-    pub fn handleKey(self: *ScreenshotSource, event: KeyEvent, bars: *BarSet) void {
-        const key = switch (event) {
-            .key => |key| key,
-            .enter, .leave => return,
-        };
+    /// Handles one pressed or repeated key of the overlay; shows the bars what changed.
+    pub fn handleKey(self: *ScreenshotSource, key: KeyEvent.Key, bars: *BarSet) void {
         const session = if (self.session) |*open_session| open_session else return;
         self.follow(session.handleKey(key), bars);
     }
 
-    /// Handles a pointer event when the pointer is over the overlay
-    /// (`bars.pointer` has already followed it).
-    pub fn handlePointer(self: *ScreenshotSource, event: PointerEvent, bars: *BarSet) void {
+    /// Handles what the pointer did on the overlay.
+    pub fn handlePointer(self: *ScreenshotSource, input: OverlayPointer, bars: *BarSet) void {
         const session = if (self.session) |*open_session| open_session else return;
-        const surface = bars.pointer.surface orelse return;
-        const output = bars.overlay(.screenshot).outputOf(surface) orelse return;
         for (0..session.picture_count) |index| {
-            if (bars.overlay(.screenshot).surfaceSize(index)) |size| session.setSurfaceSize(index, size);
+            if (input.surface_sizes[index]) |size| session.setSurfaceSize(index, size);
         }
-        const x = bars.pointer.x;
-        const y = bars.pointer.y;
-        const response = switch (event) {
-            .enter, .motion => session.pointerMotion(output, x, y),
-            .button => |button| if (button.code != left_button)
-                session_module.Response{}
-            else if (button.pressed)
-                session.pointerPress(output, x, y)
-            else
-                session.pointerRelease(),
-            .leave, .axis => session_module.Response{},
+        const response = switch (input.action) {
+            .motion => session.pointerMotion(input.output, input.x, input.y),
+            .press => session.pointerPress(input.output, input.x, input.y),
+            .release => session.pointerRelease(),
         };
         self.follow(response, bars);
     }

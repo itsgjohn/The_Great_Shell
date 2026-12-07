@@ -1,32 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Follows the pointer across the bars and the open popout card, and turns
-//! its clicks and scrolls into what they ask the shell for: a tag switch, a
-//! tray item action, a popout pinned or closed, a card control, or a click
-//! on a notification popup, or a hover or click on the launcher, the power
-//! menu, the control centre, the overview, the dock or the settings window.
+//! Follows the pointer across the bars, the open popout card and the
+//! overlays, and turns its moves, clicks and scrolls into what they ask the
+//! shell for: a tag switch, a tray item action, a popout pinned or closed,
+//! a card control, or an overlay's input (the overlay set says which).
 
 const std = @import("std");
 const pointer = @import("../wayland/pointer.zig");
 const item_action = @import("../tray/item_action.zig");
 const popout_kind = @import("../popout/popout_kind.zig");
 const popout_input = @import("../popout/popout_input.zig");
-const Click = @import("../notifications/popup_view.zig").Click;
-const LauncherInput = @import("../launcher/launcher.zig").PointerInput;
-const ClipboardInput = @import("../clipboard/picker.zig").PointerInput;
-const PowerInput = @import("../power/power_menu.zig").PointerInput;
-const PromptHit = @import("../prompt/prompt_layout.zig").Hit;
-const OverviewInput = @import("../overview/overview_model.zig").PointerInput;
-const ControlsInput = @import("../controls/control_centre.zig").PointerInput;
-const dock_input = @import("../dock/dock_input.zig");
-const SettingsInput = @import("../settings/settings_window.zig").PointerInput;
+const pointer_gesture = @import("../overlays/pointer_gesture.zig");
+const OverlayInput = @import("../overlays/overlay_input.zig").OverlayInput;
 const BarSet = @import("bar_set.zig").BarSet;
 const Bar = @import("bar.zig").Bar;
 
-/// Linux input codes of the mouse buttons (`BTN_LEFT`, `BTN_RIGHT`,
-/// `BTN_MIDDLE`).
-pub const left_button = 0x110;
-const right_button = 0x111;
-const middle_button = 0x112;
+const left_button = pointer_gesture.left_button;
+const right_button = pointer_gesture.right_button;
+const middle_button = pointer_gesture.middle_button;
 
 /// What a pointer event asks the shell to do.
 pub const PointerAction = union(enum) {
@@ -38,26 +28,10 @@ pub const PointerAction = union(enum) {
     popout_trigger: popout_kind.Trigger,
     /// Carry out what the open card asks for.
     popout: popout_input.Action,
-    /// Close a notification popup or invoke one of its actions.
-    notification: Click,
-    /// The pointer moved over or clicked on the launcher.
-    launcher: LauncherInput,
-    /// The pointer moved over or clicked on the clipboard panel.
-    clipboard: ClipboardInput,
-    /// The pointer moved over or clicked on the power menu.
-    power: PowerInput,
-    /// A click on the password prompt.
-    prompt: PromptHit,
-    /// The pointer moved over or clicked on the overview.
-    overview: OverviewInput,
-    /// The pointer moved over or clicked on the control centre or its backdrop.
-    controls: ControlsInput,
     /// The bar's controls button was clicked.
     toggle_controls,
-    /// The pointer moved over, left or clicked on a dock surface.
-    dock: dock_input.PointerInput,
-    /// The pointer moved over, clicked or scrolled on the settings window.
-    settings: SettingsInput,
+    /// The pointer did something on an overlay; named after the overlay.
+    overlay: OverlayInput,
 
     pub const TrayRequest = struct { index: usize, action: item_action.Action };
 };
@@ -97,21 +71,21 @@ pub fn handle(bars: *BarSet, event: pointer.PointerEvent) PointerResult {
             state.x = enter.position.x;
             state.y = enter.position.y;
             followHover(bars);
-            return overlayHover(bars);
+            return overlayResult(bars, .hover);
         },
         .leave => |gone| {
+            const at: pointer_gesture.PointerAt = .{ .surface = gone, .x = state.x, .y = state.y };
             state.surface = null;
             state.dragging = false;
             followHover(bars);
-            const place = bars.overlays.dock.placeOf(gone) orelse return .{};
-            return .{ .action = .{ .dock = .{ .leave = place } } };
+            return overlayResultAt(bars, at, .leave);
         },
         .motion => |position| {
             state.x = position.x;
             state.y = position.y;
             followHover(bars);
             if (state.dragging) return cardResult(bars, .drag);
-            return overlayHover(bars);
+            return overlayResult(bars, .hover);
         },
         .button => |button| return buttonResult(bars, button),
         .axis => |axis| return scrollResult(bars, axis),
@@ -147,51 +121,11 @@ pub fn target(bars: *const BarSet) popout_kind.Target {
 fn buttonResult(bars: *BarSet, button: pointer.PointerEvent.Button) PointerResult {
     if (!button.pressed) {
         if (button.code == left_button) bars.pointer.dragging = false;
-        return .{};
+        return overlayResult(bars, .{ .release = button.code });
     }
     const surface = bars.pointer.surface orelse return .{};
-    if (bars.overlays.dock.hitAt(surface, bars.pointer.x, bars.pointer.y)) |hit| {
-        const dock_button = dockButton(button.code) orelse return .{};
-        return .{ .action = .{ .dock = .{ .press = .{ .hit = hit, .button = dock_button } } } };
-    }
-    if (bars.overlays.launcher.isSurface(surface)) {
-        if (button.code != left_button) return .{};
-        const hit = bars.overlays.launcher.hitAt(bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .launcher = .{ .press = hit } } };
-    }
-    if (bars.overlays.clipboard.isSurface(surface)) {
-        if (button.code != left_button) return .{};
-        const hit = bars.overlays.clipboard.hitAt(bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .clipboard = .{ .press = hit } } };
-    }
-    if (bars.overlays.power.isSurface(surface)) {
-        if (button.code != left_button) return .{};
-        const hit = bars.overlays.power.hitAt(bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .power = .{ .press = hit } } };
-    }
-    if (bars.overlays.prompt.isSurface(surface)) {
-        if (button.code != left_button) return .{};
-        return .{ .action = .{ .prompt = bars.overlays.prompt.hitAt(bars.pointer.x, bars.pointer.y) } };
-    }
-    if (bars.overlays.controls.isSurface(surface)) {
-        if (button.code != left_button) return .{};
-        const hit = bars.overlays.controls.hitAt(surface, bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .controls = .{ .press = hit } } };
-    }
-    if (bars.overlays.overview.isSurface(surface)) {
-        if (button.code != left_button) return .{};
-        const hit = bars.overlays.overview.hitAt(bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .overview = .{ .press = hit } } };
-    }
-    if (bars.overlays.settings.isSurface(surface)) {
-        if (button.code != left_button) return .{};
-        return .{ .action = .{ .settings = .{ .press = bars.overlays.settings.hitAt(bars.pointer.x, bars.pointer.y) } } };
-    }
-    if (bars.overlays.notifications.isSurface(surface)) {
-        if (button.code != left_button) return .{};
-        const click = bars.overlays.notifications.clickAt(bars.pointer.x, bars.pointer.y) orelse return .{};
-        return .{ .action = .{ .notification = click } };
-    }
+    const on_overlay = overlayResult(bars, .{ .press = button.code });
+    if (on_overlay.action != null) return on_overlay;
     if (bars.popoutUnder(surface) != null) {
         if (button.code != left_button) return .{};
         bars.pointer.dragging = true;
@@ -201,46 +135,15 @@ fn buttonResult(bars: *BarSet, button: pointer.PointerEvent.Button) PointerResul
     return barPress(bars, index, button.code);
 }
 
-// Over the launcher, the power menu or the overview, tells it what the pointer is over,
-// so a row or button under it is selected.
-fn overlayHover(bars: *const BarSet) PointerResult {
+// What `gesture` where the pointer is means to the overlay under it.
+fn overlayResult(bars: *const BarSet, gesture: pointer_gesture.Gesture) PointerResult {
     const surface = bars.pointer.surface orelse return .{};
-    if (bars.overlays.dock.hitAt(surface, bars.pointer.x, bars.pointer.y)) |hit| {
-        return .{ .action = .{ .dock = .{ .hover = hit } } };
-    }
-    if (bars.overlays.launcher.isSurface(surface)) {
-        const hit = bars.overlays.launcher.hitAt(bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .launcher = .{ .hover = hit } } };
-    }
-    if (bars.overlays.clipboard.isSurface(surface)) {
-        const hit = bars.overlays.clipboard.hitAt(bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .clipboard = .{ .hover = hit } } };
-    }
-    if (bars.overlays.power.isSurface(surface)) {
-        const hit = bars.overlays.power.hitAt(bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .power = .{ .hover = hit } } };
-    }
-    if (bars.overlays.overview.isSurface(surface)) {
-        const hit = bars.overlays.overview.hitAt(bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .overview = .{ .hover = hit } } };
-    }
-    if (bars.overlays.controls.isSurface(surface)) {
-        const hit = bars.overlays.controls.hitAt(surface, bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .controls = .{ .hover = hit } } };
-    }
-    if (bars.overlays.settings.isSurface(surface)) {
-        return .{ .action = .{ .settings = .{ .hover = bars.overlays.settings.hitAt(bars.pointer.x, bars.pointer.y) } } };
-    }
-    return .{};
+    return overlayResultAt(bars, .{ .surface = surface, .x = bars.pointer.x, .y = bars.pointer.y }, gesture);
 }
 
-fn dockButton(code: u32) ?dock_input.Button {
-    return switch (code) {
-        left_button => .left,
-        middle_button => .middle,
-        right_button => .right,
-        else => null,
-    };
+fn overlayResultAt(bars: *const BarSet, at: pointer_gesture.PointerAt, gesture: pointer_gesture.Gesture) PointerResult {
+    const input = bars.overlays.pointerInput(at, gesture) orelse return .{};
+    return .{ .action = .{ .overlay = input } };
 }
 
 fn barPress(bars: *const BarSet, index: usize, code: u32) PointerResult {
@@ -273,11 +176,8 @@ fn barAction(bar: *const Bar, x: f64, code: u32) ?PointerAction {
 
 fn scrollResult(bars: *const BarSet, axis: pointer.PointerEvent.Axis) PointerResult {
     const surface = bars.pointer.surface orelse return .{};
-    if (bars.overlays.settings.isSurface(surface)) {
-        if (axis.orientation != .vertical) return .{};
-        const hit = bars.overlays.settings.hitAt(bars.pointer.x, bars.pointer.y);
-        return .{ .action = .{ .settings = .{ .scroll = .{ .hit = hit, .amount = axis.value } } } };
-    }
+    const on_overlay = overlayResult(bars, .{ .scroll = axis });
+    if (on_overlay.action != null) return on_overlay;
     if (bars.popoutUnder(surface) != null) {
         if (axis.orientation != .vertical) return .{};
         return cardResult(bars, .{ .scroll = axis.value });

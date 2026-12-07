@@ -16,6 +16,7 @@ const Connection = @import("../wayland/connection.zig").Connection;
 const layer_surface = @import("../wayland/layer_surface.zig");
 const LayerSurface = layer_surface.LayerSurface;
 const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
+const pointer_gesture = @import("../overlays/pointer_gesture.zig");
 const BufferPair = @import("../wayland/buffer_pair.zig").BufferPair;
 const paint_kit = @import("../popout/widgets/paint_kit.zig");
 const card_widget = @import("../popout/widgets/card.zig");
@@ -68,6 +69,8 @@ const OpenSurface = struct {
 pub const PopupStack = struct {
     /// Draws no icons from the overlay set's own icon font.
     pub const uses_own_icon_font = false;
+    /// Never takes the keyboard.
+    pub const takes_keyboard = false;
 
     allocator: std.mem.Allocator = undefined,
     open: ?OpenSurface = null,
@@ -226,6 +229,18 @@ pub const PopupStack = struct {
     // Every card is in place, so the finished tweens go.
     fn settle(self: *PopupStack) void {
         for (self.shown.items) |*shown| shown.appear = null;
+    }
+
+    /// What a left click on a popup asks for; null when the pointer is
+    /// elsewhere, did anything else or hit no card.
+    pub fn pointerInput(self: *const PopupStack, at: pointer_gesture.PointerAt, gesture: pointer_gesture.Gesture) ?popup_view.Click {
+        if (!self.isSurface(at.surface)) return null;
+        const code = switch (gesture) {
+            .press => |code| code,
+            .hover, .release, .scroll, .leave => return null,
+        };
+        if (code != pointer_gesture.left_button) return null;
+        return self.clickAt(at.x, at.y);
     }
 
     /// What a click at `x`, `y` (surface pixels) asks for, if anything.

@@ -142,6 +142,9 @@ test {
     _ = @import("launcher/app_launch.zig");
     _ = @import("launcher/launcher.zig");
     _ = @import("overlays/overlay_set.zig");
+    _ = @import("overlays/overlay_input.zig");
+    _ = @import("overlays/pointer_gesture.zig");
+    _ = @import("loop/overlay_routes.zig");
     _ = @import("loop/launcher_source.zig");
     _ = @import("loop/power_source.zig");
     _ = @import("power/power_state.zig");

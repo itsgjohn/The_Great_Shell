@@ -162,14 +162,9 @@ pub const ControlsSource = struct {
         return result;
     }
 
-    /// Handles one keyboard event; `panel_height` is the panel's height
+    /// Handles one pressed or repeated key; `panel_height` is the panel's height
     /// when known. True when the panel must be shown again.
-    pub fn handleKey(self: *ControlsSource, event: KeyEvent, panel_height: ?u32) bool {
-        const key = switch (event) {
-            .key => |key| key,
-            .enter, .leave => return false,
-        };
-        if (key.state == .released) return false;
+    pub fn handleKey(self: *ControlsSource, key: KeyEvent.Key, panel_height: ?u32) bool {
         if (key.state == .repeated and !control_centre.isMovementKey(key.symbol)) return false;
         return self.finish(self.centre.handleKey(key.symbol, panel_height));
     }

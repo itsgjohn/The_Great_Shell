@@ -3,10 +3,12 @@
 //! popups, volume display, launcher, power menu, overview, lock screen,
 //! control centre, dock, wallpaper, settings window and the rest), one
 //! field each. It owns their lifetime: showing, the own icon font, redraw
-//! and letting the pointer go from a surface that went. Sources hand it a
-//! view through the bar set's `showOverlay`; a new overlay adds a field
-//! here, not to the bars. The popout card stays with the bars because it
-//! draws the bars' data.
+//! and letting the pointer go from a surface that went. It also owns their
+//! input: the one key-repeat timer, the key drain, surface loss and
+//! pointer hit-testing (see `overlay_input.zig`). Sources hand it a view
+//! through the bar set's `showOverlay`; a new overlay adds a field here,
+//! not to the bars. The popout card stays with the bars because it draws
+//! the bars' data.
 
 const std = @import("std");
 const theme = @import("../theme.zig");
@@ -18,6 +20,9 @@ const IconSet = @import("../draw/icon_set.zig").IconSet;
 const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
 const PointerState = @import("../bar/pointer_router.zig").PointerState;
 const Screen = @import("overlay_screen.zig").Screen;
+const KeyRepeat = @import("../wayland/key_repeat.zig").KeyRepeat;
+const overlay_input = @import("overlay_input.zig");
+const pointer_gesture = @import("pointer_gesture.zig");
 const popup_stack = @import("../notifications/popup_stack.zig");
 const osd_panel = @import("../osd/osd_panel.zig");
 const launcher_panel = @import("../launcher/launcher_panel.zig");
@@ -33,19 +38,22 @@ const wallpaper_panel = @import("../wallpaper/wallpaper_panel.zig");
 const screenshot_overlay = @import("../screenshot/screenshot_overlay.zig");
 const settings_panel = @import("../settings/settings_panel.zig");
 
-/// The field of `OverlaySet` that is not an overlay.
+/// The fields of `OverlaySet` that are not overlays.
 const icon_font_field = "overlay_icons";
+const key_repeat_field = "key_repeat";
 
 /// The names of `Set`'s overlay fields, in field order. Every overlay
 /// type has the same members (`deinit`, `markDirty`, `frameCount`,
-/// `update`, `show(screen, view)`, `isSurface` and `uses_own_icon_font`),
-/// so one `inline for` over these names reaches each overlay and a new
-/// overlay needs only its field.
-fn overlayNames(comptime Set: type) []const []const u8 {
+/// `update`, `show(screen, view)`, `isSurface`, `uses_own_icon_font` and
+/// `takes_keyboard`), so one `inline for` over these names reaches each
+/// overlay and a new overlay needs only its field. Keyboard overlays add
+/// `keyboardInUse`; overlays that take the pointer add `pointerInput`.
+pub fn overlayNames(comptime Set: type) []const []const u8 {
     comptime {
         var names: []const []const u8 = &.{};
         for (@typeInfo(Set).@"struct".field_names) |name| {
             if (std.mem.eql(u8, name, icon_font_field)) continue;
+            if (std.mem.eql(u8, name, key_repeat_field)) continue;
             names = names ++ .{name};
         }
         return names;
@@ -64,16 +72,6 @@ fn ownIconsNeeded(set: anytype) bool {
     return false;
 }
 
-// Hands `shown` to `overlay`. When the pointer was on one of its surfaces
-// and that surface is gone now, the pointer lets go: a destroyed surface
-// sends no leave event. Generic so a test can use a stand-in overlay.
-fn showReleasing(overlay: anytype, screen: Screen, pointer: *PointerState, shown: anytype) void {
-    const held = pointer.surface orelse return overlay.show(screen, shown);
-    const was_ours = overlay.isSurface(held);
-    overlay.show(screen, shown);
-    if (was_ours and !overlay.isSurface(held)) pointer.releaseFrom(held);
-}
-
 /// The overlays; each holds a surface only while it is shown.
 pub const OverlaySet = struct {
     /// What the overlays need to open their own icon font when the bars have none.
@@ -86,6 +84,8 @@ pub const OverlaySet = struct {
 
     /// Names one overlay field, for `show`.
     pub const Overlay = std.meta.FieldEnum(OverlaySet);
+    /// The overlays whose surface the compositor closed; see `takeLost`.
+    pub const Lost = overlay_input.LostSurfaces(OverlaySet);
 
     /// What the bar set lends the overlay set for one show.
     pub const Lent = struct {
@@ -130,11 +130,15 @@ pub const OverlaySet = struct {
     /// The icon font for the launcher's and power menu's icons when the bars
     /// have none open; owned here, opened when one of them shows.
     overlay_icons: ?IconSet = null,
+    /// The one key-repeat timer, lent to the keyboard of the keyboard
+    /// overlay that is shown; open only while one is.
+    key_repeat: ?KeyRepeat = null,
 
     /// Removes every overlay from the screen and frees what they hold.
     pub fn deinit(self: *OverlaySet) void {
         inline for (overlay_names) |name| @field(self, name).deinit();
         self.closeIcons();
+        self.closeKeyRepeatWhenIdle();
     }
 
     /// Animation frames the overlays have drawn, for the exit log.
@@ -156,6 +160,8 @@ pub const OverlaySet = struct {
             const icons = if (@FieldType(OverlaySet, name).uses_own_icon_font) bar_icons orelse self.overlay_icons else bar_icons;
             try @field(self, name).update(font, icons, palette);
         }
+        // An overlay the compositor closed has dropped its keyboard.
+        self.closeKeyRepeatWhenIdle();
     }
 
     /// Hands `shown`, the one value the overlay's own `show` takes (mostly
@@ -166,11 +172,80 @@ pub const OverlaySet = struct {
     pub fn show(self: *OverlaySet, comptime which: Overlay, lent: Lent, shown: anytype) void {
         const name = @tagName(which);
         const uses_icons = @FieldType(OverlaySet, name).uses_own_icon_font;
+        const takes_keyboard = @FieldType(OverlaySet, name).takes_keyboard;
         if (comptime uses_icons) {
             if (shown != null) self.openIcons(lent.screen.allocator, lent.icons);
         }
-        showReleasing(&@field(self, name), lent.screen, lent.pointer, shown);
+        var screen = lent.screen;
+        if (comptime takes_keyboard) {
+            if (shown != null) self.openKeyRepeat();
+            screen.key_repeat = self.keyRepeat();
+        }
+        overlay_input.showReleasing(&@field(self, name), screen, lent.pointer, shown);
         if (comptime uses_icons) self.closeIconsWhenIdle();
+        if (comptime takes_keyboard) self.closeKeyRepeatWhenIdle();
+    }
+
+    /// Asks the compositor to lock and makes the lock surfaces and keyboard;
+    /// see `lock_panel.Panel.begin`.
+    pub fn beginLock(self: *OverlaySet, screen: Screen) !void {
+        self.openKeyRepeat();
+        defer self.closeKeyRepeatWhenIdle();
+        var lock_screen = screen;
+        lock_screen.key_repeat = self.keyRepeat();
+        try self.lock.begin(lock_screen);
+    }
+
+    /// Hands every queued key to `handler.handleOverlayKey(key: OverlayKey)
+    /// bool`; returns the overlays it answered true for, to show again.
+    pub fn drainKeys(self: *OverlaySet, handler: anytype) overlay_input.ChangedByKeys {
+        return overlay_input.drainKeys(self, handler);
+    }
+
+    /// The key-repeat timer to poll while a keyboard overlay has the
+    /// keyboard, else null.
+    pub fn keyRepeatFd(self: *const OverlaySet) ?std.posix.fd_t {
+        if (overlay_input.keyboardHolder(self) == null) return null;
+        const timer = self.key_repeat orelse return null;
+        return timer.fd();
+    }
+
+    /// Queues the due key repeats into the keyboard that has the keyboard;
+    /// call when `keyRepeatFd` is ready.
+    pub fn handleKeyRepeat(self: *OverlaySet) void {
+        overlay_input.repeatHeldKey(self);
+    }
+
+    /// What `gesture` at `at` means to the overlay under the pointer, or null.
+    pub fn pointerInput(self: *const OverlaySet, at: pointer_gesture.PointerAt, gesture: pointer_gesture.Gesture) ?overlay_input.OverlayInput {
+        return overlay_input.pointerInput(self, at, gesture);
+    }
+
+    /// The overlays whose surface the compositor closed since the last call.
+    pub fn takeLost(self: *OverlaySet) Lost {
+        return overlay_input.takeLost(self);
+    }
+
+    // Opens the key-repeat timer unless it is open. A timer that cannot be
+    // opened is logged here; the overlay then gets no keyboard.
+    fn openKeyRepeat(self: *OverlaySet) void {
+        if (self.key_repeat != null) return;
+        self.key_repeat = KeyRepeat.open() catch |err| {
+            std.log.warn("overlays: no key repeat timer ({s})", .{@errorName(err)});
+            return;
+        };
+    }
+
+    fn keyRepeat(self: *OverlaySet) ?*KeyRepeat {
+        return if (self.key_repeat) |*timer| timer else null;
+    }
+
+    // The timer is closed once no keyboard overlay has a keyboard open.
+    fn closeKeyRepeatWhenIdle(self: *OverlaySet) void {
+        if (overlay_input.keyboardHolder(self) != null) return;
+        var timer = self.key_repeat orelse return;
+        timer.close();
+        self.key_repeat = null;
     }
 
     // Opens the overlays' own icon font unless the bars have one or it is
@@ -269,51 +344,21 @@ test "markDirty reaches every overlay" {
     try std.testing.expectEqual(OverlaySet.overlay_names.len - 1, reached);
 }
 
-test "the set has fourteen overlays and the icon font is not one" {
+test "the set has fourteen overlays and the icon font and timer are not ones" {
     try std.testing.expectEqual(@as(usize, 14), OverlaySet.overlay_names.len);
-    for (OverlaySet.overlay_names) |name| try std.testing.expect(!std.mem.eql(u8, name, icon_font_field));
+    for (OverlaySet.overlay_names) |name| {
+        try std.testing.expect(!std.mem.eql(u8, name, icon_font_field));
+        try std.testing.expect(!std.mem.eql(u8, name, key_repeat_field));
+    }
 }
 
-// A stand-in overlay for the pointer tests: one surface while shown.
-const FakeSurfaceOverlay = struct {
-    const own_surface: SurfaceId = @fromBackingInt(@intCast(7));
-    shown: bool = false,
-
-    pub fn show(self: *FakeSurfaceOverlay, screen: Screen, view: ?bool) void {
-        _ = screen;
-        self.shown = view != null;
-    }
-
-    pub fn isSurface(self: *const FakeSurfaceOverlay, surface: SurfaceId) bool {
-        return self.shown and surface == own_surface;
-    }
-};
-
-// The fake overlays never touch Wayland or fonts, so those stay undefined.
-const test_screen: Screen = .{
-    .allocator = std.testing.allocator,
-    .io = std.testing.io,
-    .connection = undefined,
-    .font = undefined,
-    .library = undefined,
-    .animation = .{},
-};
-
-test "a surface that disappears releases the pointer" {
-    var overlay: FakeSurfaceOverlay = .{ .shown = true };
-    var pointer: PointerState = .{ .surface = FakeSurfaceOverlay.own_surface };
-    showReleasing(&overlay, test_screen, &pointer, @as(?bool, true));
-    try std.testing.expectEqual(@as(?SurfaceId, FakeSurfaceOverlay.own_surface), pointer.surface);
-    showReleasing(&overlay, test_screen, &pointer, @as(?bool, null));
-    try std.testing.expectEqual(@as(?SurfaceId, null), pointer.surface);
-}
-
-test "hiding an overlay keeps the pointer on another surface" {
-    const other_surface: SurfaceId = @fromBackingInt(@intCast(8));
-    var overlay: FakeSurfaceOverlay = .{ .shown = true };
-    var pointer: PointerState = .{ .surface = other_surface };
-    showReleasing(&overlay, test_screen, &pointer, @as(?bool, null));
-    try std.testing.expectEqual(@as(?SurfaceId, other_surface), pointer.surface);
+test "the key-repeat timer closes when no keyboard overlay is shown" {
+    var set: OverlaySet = .{};
+    defer set.deinit();
+    set.openKeyRepeat();
+    try std.testing.expect(set.key_repeat != null);
+    set.closeKeyRepeatWhenIdle();
+    try std.testing.expect(set.key_repeat == null);
 }
 
 test "every overlay can be shown and knows its surfaces" {

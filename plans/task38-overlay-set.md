@@ -46,11 +46,12 @@ Evidence: 1237/1237 tests; all 27 check scripts PASS; src/loop grep empty; ryoku
 
 ## Stage 3: Keyboard and pointer in the overlay set
 Model: opus
-Status: pending
+Status: done
 Do: Move key repeat (one timer), the key drain with its changed flag, the shared enter/leave/released filter, surface loss and hit-testing into the overlay set. `event_loop.zig` and `pointer_router.zig` call the overlay set once instead of naming each overlay; per-overlay heights stop passing through event_loop. Test focus handoff without Wayland (power menu → lock, controls → settings).
 Context: See Shared context and stage 2 Notes.
 Check: as stage 1; `grep -c repeatFd src/event_loop.zig` is at most 1; the daemon's open fd count with the `ryoku` preset drops (measure via `/proc/<pid>/fd`, give before/after in Notes).
-Notes:
+Notes: New `src/overlays/overlay_input.zig` (key drain with dropped enter/leave/release, `drainKeys` changed set, `keyboardHolder`, repeat follows the holder, `pointerInput`, `takeLost`, `showReleasing`, OverlayKey/OverlayInput unions) and `pointer_gesture.zig` (PointerAt, Gesture, button codes). The overlay set owns one `key_repeat` timer (open only while a keyboard overlay holds the keyboard), lent via `Screen.key_repeat`; `Keyboard.create` borrows it. All 14 panels say `takes_keyboard`; keyboard panels expose `keyboardInUse` (controls/settings add `keyContext`), pointer panels `pointerInput`. New `src/loop/overlay_routes.zig` routes keys/pointer/lost surfaces to sources; `event_loop.zig` has one repeat slot (302 -> 192 lines), `pointer_router.zig` one `.overlay` action; screenshot gets `PointerInput` with surface sizes (no more `bars.overlay(.screenshot)`, accessor removed). Tests: power menu -> lock and controls -> settings focus handoff, filter, idle set, timer closes when idle.
+Evidence: 1245/1245 tests; all 28 check scripts PASS; `grep -c repeatFd src/event_loop.zig` = 0; src/loop grep empty. Fd count with ryoku: idle 31 -> 31, launcher open 32 -> 32: it cannot drop, because keyboards were already exclusive (`KeyboardAlreadyOpen`), so at most one repeat timer was ever open. needs replan: that Check item assumed 9 open timers. Ryoku shots before/after differ only in the desktop and bar clock regions (time changed); deleted. `event_loop.zig` still names `lock.takeEvent` (lock protocol events, not input).
 
 ## Stage 4: Lock closes every keyboard overlay
 Model: sonnet
@@ -63,7 +64,7 @@ Notes:
 ## Stage 5: Docs and context
 Model: haiku
 Status: pending
-Do: Update `docs/architecture.md` sections 3, 8 and 11 ("how to add an overlay" lists the new, shorter file set) and context.md (Current state bullet; "Next: task 39"). Run `zig fmt`, `shellcheck`, `zig build test`.
+Do: (Replan after stage 3: the fd count did not drop, because only one keyboard could ever be open, so there was always at most one repeat timer; do not claim an fd saving in the docs.) Update `docs/architecture.md` sections 3, 8 and 11 ("how to add an overlay" lists the new, shorter file set) and context.md (Current state bullet; "Next: task 39"). Run `zig fmt`, `shellcheck`, `zig build test`.
 Context: See Shared context. Touch only those docs and this plan's Status/Notes.
 Check: all exit 0; `scripts/check-docs.sh` PASS.
 Notes:

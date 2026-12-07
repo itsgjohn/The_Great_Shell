@@ -201,13 +201,8 @@ pub const LockSource = struct {
         self.show(bars);
     }
 
-    /// Handles one keyboard event. True when the panel must be shown again.
-    pub fn handleKey(self: *LockSource, event: KeyEvent) bool {
-        const key = switch (event) {
-            .key => |key| key,
-            .enter, .leave => return false,
-        };
-        if (key.state == .released) return false;
+    /// Handles one pressed or repeated key. True when the panel must be shown again.
+    pub fn handleKey(self: *LockSource, key: KeyEvent.Key) bool {
         if (key.state == .repeated and isEnter(key.symbol)) return false;
         const now = monotonic.nowMs();
         const input = lock_state.KeyInput{
@@ -245,7 +240,7 @@ test "lock replies disabled while [lock] is off and keys do nothing" {
     var bars: BarSet = undefined;
     try std.testing.expectEqualStrings(disabled_reply, source.lock(&bars));
     try std.testing.expect(!source.isActive());
-    try std.testing.expect(!source.handleKey(.{ .key = .{ .symbol = 'a', .text = .{}, .modifiers = .{}, .state = .pressed } }));
+    try std.testing.expect(!source.handleKey(.{ .symbol = 'a', .text = .{}, .modifiers = .{}, .state = .pressed }));
 }
 
 test "turning [lock] off while locked keeps the lock" {

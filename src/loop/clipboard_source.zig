@@ -155,13 +155,8 @@ pub const ClipboardSource = struct {
         self.show(bars);
     }
 
-    /// Handles one keyboard event. True when the panel must be shown again.
-    pub fn handleKey(self: *ClipboardSource, event: KeyEvent) bool {
-        const key = switch (event) {
-            .key => |key| key,
-            .enter, .leave => return false,
-        };
-        if (key.state == .released) return false;
+    /// Handles one pressed or repeated key. True when the panel must be shown again.
+    pub fn handleKey(self: *ClipboardSource, key: KeyEvent.Key) bool {
         const input = picker_module.KeyInput{ .symbol = key.symbol, .text = key.text.slice(), .ctrl = key.modifiers.ctrl };
         return self.finish(self.picker.handleKey(&self.clipboard, input));
     }

@@ -12,6 +12,7 @@ const Font = @import("../text/font.zig").Font;
 const IconSet = @import("../draw/icon_set.zig").IconSet;
 const Connection = @import("../wayland/connection.zig").Connection;
 const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
+const pointer_gesture = @import("../overlays/pointer_gesture.zig");
 const shapes = @import("../draw/shapes.zig");
 const paint_kit = @import("../popout/widgets/paint_kit.zig");
 const Animator = @import("../anim/animator.zig").Animator;
@@ -43,6 +44,8 @@ const Popup = struct {
 pub const Panel = struct {
     /// Draws no icons from the overlay set's own icon font.
     pub const uses_own_icon_font = false;
+    /// Never takes the keyboard.
+    pub const takes_keyboard = false;
 
     allocator: std.mem.Allocator = undefined,
     connection: ?*const Connection = null,
@@ -94,6 +97,21 @@ pub const Panel = struct {
         self.placeDock(shown);
         self.placeTooltip(shown, screen.font);
         self.placeMenu(shown);
+    }
+
+    /// What the pointer did on a dock surface, as the dock's input; null
+    /// when the pointer is elsewhere or the gesture means nothing here.
+    pub fn pointerInput(self: *const Panel, at: pointer_gesture.PointerAt, gesture: pointer_gesture.Gesture) ?dock_input.PointerInput {
+        if (gesture == .leave) {
+            const place = self.placeOf(at.surface) orelse return null;
+            return .{ .leave = place };
+        }
+        const hit = self.hitAt(at.surface, at.x, at.y) orelse return null;
+        return switch (gesture) {
+            .hover => .{ .hover = hit },
+            .press => |code| .{ .press = .{ .hit = hit, .button = dockButton(code) orelse return null } },
+            .release, .scroll, .leave => null,
+        };
     }
 
     /// What the pointer at `x`, `y` on `surface` is over, or null when it is
@@ -289,6 +307,16 @@ fn closePopup(popup: *?Popup) void {
     var open = popup.* orelse return;
     open.slot.close();
     popup.* = null;
+}
+
+// The dock tells left, middle and right clicks apart; other buttons do nothing.
+fn dockButton(code: u32) ?dock_input.Button {
+    return switch (code) {
+        pointer_gesture.left_button => .left,
+        pointer_gesture.middle_button => .middle,
+        pointer_gesture.right_button => .right,
+        else => null,
+    };
 }
 
 test "a new panel shows nothing and finds no surface" {

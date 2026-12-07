@@ -2,8 +2,9 @@
 //! The keyboard of the seat, turned into plain Zig key events with symbols,
 //! text and modifiers (through `xkb.zig`). It exists only while a surface that
 //! wants keys is open: the owner creates it then and destroys it on close.
-//! Held keys repeat through a timerfd that the event loop polls
-//! (`repeatFd`, then `handleRepeatTimer`).
+//! Held keys repeat through a timerfd that the keyboard borrows from its
+//! creator (the overlay set keeps the one timer); the event loop polls it
+//! and then calls `handleRepeatTimer`.
 
 const std = @import("std");
 const linux = std.os.linux;
@@ -56,32 +57,37 @@ pub const Keyboard = struct {
     keyboard: ?*c.struct_wl_keyboard = null,
     /// Null until the compositor sends a keymap; keys are ignored until then.
     keymap: ?xkb.Keymap = null,
-    repeat: key_repeat.KeyRepeat,
+    /// Borrowed from the creator, which outlives this keyboard; only one
+    /// keyboard is open at a time, so one timer serves them all.
+    repeat: *key_repeat.KeyRepeat,
     queue: EventQueue = .{},
     focus: ?SurfaceId = null,
 
-    /// Starts taking keys from the seat of `connection`. A seat without a
-    /// keyboard yet (a headless compositor) is fine: the keyboard binds
-    /// when one appears. Only one keyboard may be open at a time. The caller
-    /// frees the result with `destroy`, before closing `connection`.
-    pub fn create(allocator: std.mem.Allocator, connection: *const Connection) !*Keyboard {
+    /// Starts taking keys from the seat of `connection`, repeating held
+    /// keys with `repeat` (null when the timer could not be opened, which
+    /// fails). A seat without a keyboard yet (a headless compositor) is
+    /// fine: the keyboard binds when one appears. Only one keyboard may be
+    /// open at a time. The caller frees the result with `destroy`, before
+    /// closing `connection` or `repeat`.
+    pub fn create(allocator: std.mem.Allocator, connection: *const Connection, repeat: ?*key_repeat.KeyRepeat) !*Keyboard {
         const seat_owner = connection.seatOwner() orelse return error.NoSeat;
         if (seat_owner.keyboard != null) return error.KeyboardAlreadyOpen;
+        const timer = repeat orelse return error.NoKeyRepeat;
 
         const self = try allocator.create(Keyboard);
         errdefer allocator.destroy(self);
-        self.* = .{ .allocator = allocator, .seat_owner = seat_owner, .repeat = try key_repeat.KeyRepeat.open() };
+        self.* = .{ .allocator = allocator, .seat_owner = seat_owner, .repeat = timer };
 
         seat_owner.keyboard = self;
         self.seatChanged(seat_owner.hasKeyboard());
         return self;
     }
 
-    /// Releases the keyboard, its keymap and timer, and frees the struct.
+    /// Releases the keyboard and its keymap, stops the borrowed timer (so
+    /// the next keyboard does not repeat this one's key) and frees the struct.
     pub fn destroy(self: *Keyboard) void {
         self.seat_owner.keyboard = null;
         self.releaseKeyboard();
-        self.repeat.close();
         self.allocator.destroy(self);
     }
 
@@ -93,12 +99,6 @@ pub const Keyboard = struct {
     /// Returns the surface keys go to, or null.
     pub fn focusedSurface(self: *const Keyboard) ?SurfaceId {
         return self.focus;
-    }
-
-    /// The repeat timer's descriptor; poll it for readability and then call
-    /// `handleRepeatTimer`.
-    pub fn repeatFd(self: *const Keyboard) std.posix.fd_t {
-        return self.repeat.fd();
     }
 
     /// Queues the repeats of the held key that are due.

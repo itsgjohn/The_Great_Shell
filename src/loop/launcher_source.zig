@@ -73,14 +73,9 @@ pub const LauncherSource = struct {
         };
     }
 
-    /// Handles one keyboard event. True when the panel must be shown the
+    /// Handles one pressed or repeated key. True when the panel must be shown the
     /// launcher again.
-    pub fn handleKey(self: *LauncherSource, event: KeyEvent) bool {
-        const key = switch (event) {
-            .key => |key| key,
-            .enter, .leave => return false,
-        };
-        if (key.state == .released) return false;
+    pub fn handleKey(self: *LauncherSource, key: KeyEvent.Key) bool {
         return self.launcher.handleKey(.{ .symbol = key.symbol, .text = key.text.slice(), .ctrl = key.modifiers.ctrl });
     }
 

@@ -13,9 +13,9 @@ const IconSet = @import("../draw/icon_set.zig").IconSet;
 const Connection = @import("../wayland/connection.zig").Connection;
 const LayerSurface = @import("../wayland/layer_surface.zig").LayerSurface;
 const BufferPair = @import("../wayland/buffer_pair.zig").BufferPair;
-const keyboard_module = @import("../wayland/keyboard.zig");
-const Keyboard = keyboard_module.Keyboard;
+const Keyboard = @import("../wayland/keyboard.zig").Keyboard;
 const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
+const pointer_gesture = @import("../overlays/pointer_gesture.zig");
 const Picture = @import("../wayland/capture_pixels.zig").Picture;
 const area = @import("area.zig");
 const max_outputs = @import("selection.zig").max_outputs;
@@ -26,6 +26,20 @@ const overlay_painter = @import("overlay_painter.zig");
 const namespace = "ryoku-screenshot";
 /// Covers the whole output, bar included.
 const cover_everything_zone = -1;
+
+/// What the pointer did on one of the overlay's surfaces, in that
+/// output's surface pixels, with every surface's size so the session can
+/// map surface pixels to picture pixels.
+pub const PointerInput = struct {
+    output: usize,
+    x: f64,
+    y: f64,
+    action: Action,
+    /// Each output's configured surface size; null before its first configure.
+    surface_sizes: [max_outputs]?area.Size,
+
+    pub const Action = enum { motion, press, release };
+};
 
 /// One output's surface and its frozen picture at the surface's size.
 const OutputSurface = struct {
@@ -58,6 +72,8 @@ const OutputSurface = struct {
 pub const Panel = struct {
     /// Draws no icons from the overlay set's own icon font.
     pub const uses_own_icon_font = false;
+    /// Takes the keyboard while shown: a keyboard overlay.
+    pub const takes_keyboard = true;
 
     allocator: std.mem.Allocator = undefined,
     /// One per output, in output order; null where a surface failed.
@@ -86,10 +102,11 @@ pub const Panel = struct {
         self.session = shown;
         self.dirty = true;
         if (self.surface_count > 0) return;
-        self.open(screen.connection, shown);
+        self.open(screen, shown);
     }
 
-    fn open(self: *Panel, connection: *const Connection, session: *const Session) void {
+    fn open(self: *Panel, screen: Screen, session: *const Session) void {
+        const connection = screen.connection;
         self.surface_count = @min(session.picture_count, connection.outputCount());
         for (0..self.surface_count) |output| {
             const surface = LayerSurface.create(self.allocator, connection, output, .{
@@ -107,7 +124,7 @@ pub const Panel = struct {
             // The frozen picture covers the whole output, so no alpha is needed.
             self.surfaces[output] = .{ .surface = surface, .buffers = BufferPair.init(self.allocator, connection, .solid) };
         }
-        self.keyboard = Keyboard.create(self.allocator, connection) catch |err| blk: {
+        self.keyboard = Keyboard.create(self.allocator, connection, screen.key_repeat) catch |err| blk: {
             std.log.warn("screenshot: no keyboard: {s}", .{@errorName(err)});
             break :blk null;
         };
@@ -160,6 +177,22 @@ pub const Panel = struct {
         return self.outputOf(surface) != null;
     }
 
+    /// What the pointer did on the overlay, for the session; null when
+    /// the pointer is elsewhere or the gesture means nothing here (only the
+    /// left button selects).
+    pub fn pointerInput(self: *const Panel, at: pointer_gesture.PointerAt, gesture: pointer_gesture.Gesture) ?PointerInput {
+        const output = self.outputOf(at.surface) orelse return null;
+        const action: PointerInput.Action = switch (gesture) {
+            .hover => .motion,
+            .press => |code| if (code == pointer_gesture.left_button) .press else return null,
+            .release => |code| if (code == pointer_gesture.left_button) .release else return null,
+            .scroll, .leave => return null,
+        };
+        var sizes: [max_outputs]?area.Size = @splat(null);
+        for (0..self.surface_count) |index| sizes[index] = self.surfaceSize(index);
+        return .{ .output = output, .x = at.x, .y = at.y, .action = action, .surface_sizes = sizes };
+    }
+
     /// The configured size of `output`'s surface, or null before the first configure.
     pub fn surfaceSize(self: *const Panel, output: usize) ?area.Size {
         if (output >= self.surface_count) return null;
@@ -168,22 +201,10 @@ pub const Panel = struct {
         return .{ .width = size.width, .height = size.height };
     }
 
-    /// The oldest key event not yet handled, or null.
-    pub fn nextKey(self: *Panel) ?keyboard_module.KeyEvent {
-        const keyboard = self.keyboard orelse return null;
-        return keyboard.nextEvent();
-    }
-
-    /// The key repeat timer to poll while shown, or null.
-    pub fn repeatFd(self: *const Panel) ?std.posix.fd_t {
-        const keyboard = self.keyboard orelse return null;
-        return keyboard.repeatFd();
-    }
-
-    /// Queues the key repeats that are due; call when `repeatFd` is ready.
-    pub fn handleRepeatTimer(self: *Panel) void {
-        const keyboard = self.keyboard orelse return;
-        keyboard.handleRepeatTimer();
+    /// The keyboard while shown, for the overlay set's key drain and
+    /// repeat timer; null while hidden or when it could not be opened.
+    pub fn keyboardInUse(self: *const Panel) ?*Keyboard {
+        return self.keyboard;
     }
 
     /// Draws the surfaces that the compositor asked for or whose scene changed.
