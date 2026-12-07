@@ -8,6 +8,7 @@
 const std = @import("std");
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
+const IconSet = @import("../draw/icon_set.zig").IconSet;
 const Connection = @import("../wayland/connection.zig").Connection;
 const LayerSurface = @import("../wayland/layer_surface.zig").LayerSurface;
 const BufferPair = @import("../wayland/buffer_pair.zig").BufferPair;
@@ -54,6 +55,9 @@ const OutputSurface = struct {
 /// The overlay's surfaces. Make with `.{}`; free with `deinit` before
 /// closing the connection.
 pub const Panel = struct {
+    /// Draws no icons from the overlay set's own icon font.
+    pub const uses_own_icon_font = false;
+
     allocator: std.mem.Allocator = undefined,
     /// One per output, in output order; null where a surface failed.
     surfaces: [max_outputs]?OutputSurface = @splat(null),
@@ -127,6 +131,12 @@ pub const Panel = struct {
         return was_closed;
     }
 
+    /// Animation frames drawn so far, for the exit log: none, as it does
+    /// not animate.
+    pub fn frameCount(_: *const Panel) u64 {
+        return 0;
+    }
+
     /// Repaints on the next `update`, for a new palette.
     pub fn markDirty(self: *Panel) void {
         self.dirty = true;
@@ -179,7 +189,9 @@ pub const Panel = struct {
     }
 
     /// Draws the surfaces that the compositor asked for or whose scene changed.
-    pub fn update(self: *Panel, font: *Font, palette: *const theme.Palette) !void {
+    pub fn update(self: *Panel, font: *Font, icons: ?IconSet, palette: *const theme.Palette) !void {
+        // Draws no icons; the parameter keeps the overlays' `update` alike.
+        _ = icons;
         const session = self.session orelse return;
         var all_drawn = true;
         for (self.surfaces[0..self.surface_count], 0..) |*slot, output| {

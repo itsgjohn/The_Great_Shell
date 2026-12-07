@@ -3,8 +3,9 @@
 //! the `controls toggle|show|hide` commands, takes the keys and clicks the
 //! panel delivers, keeps the header's uptime current (the loop's poll
 //! timeout, only while the panel is open and shows the header), runs the
-//! settings command, and tells `sources.zig` when the panel wants the power
-//! menu or different data readers. It needs no poll slots.
+//! settings command, keeps the idle inhibit toggle's inhibitor, and tells
+//! `sources.zig` when the panel wants the power menu or different data
+//! readers. It needs no poll slots.
 
 const std = @import("std");
 const posix = std.posix;
@@ -13,6 +14,8 @@ const BarSet = @import("../bar/bar_set.zig").BarSet;
 const overlay_shows = @import("../overlays/overlay_shows.zig");
 const poll_slot = @import("poll_slot.zig");
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
+const Connection = @import("../wayland/connection.zig").Connection;
+const IdleInhibitor = @import("../wayland/idle_inhibitor.zig").IdleInhibitor;
 const control_centre = @import("../controls/control_centre.zig");
 const system_info = @import("../controls/system_info.zig");
 const Demand = @import("../controls/reader_demand.zig").Demand;
@@ -56,10 +59,21 @@ pub const ControlsSource = struct {
     /// When the shown uptime next changes (monotonic ms); null while it is
     /// not shown.
     uptime_due_ms: ?i64 = null,
+    /// The compositor connection the idle inhibitor uses; null until `attach`.
+    connection: ?*const Connection = null,
+    /// The idle inhibit toggle's inhibitor: a 1x1 surface while on. It is
+    /// not an overlay, as nobody sees or clicks it.
+    idle_inhibitor: IdleInhibitor = .{},
 
-    /// A closed source; `sync` sets it up.
+    /// A closed source; `attach` and `sync` set it up.
     pub fn init(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8) ControlsSource {
         return .{ .io = io, .allocator = allocator, .home = home };
+    }
+
+    /// Lets the idle inhibitor reach the compositor; `connection` must
+    /// outlive the source.
+    pub fn attach(self: *ControlsSource, connection: *const Connection) void {
+        self.connection = connection;
     }
 
     /// Follows the `[controls]` (and `[power]`) settings.
@@ -69,10 +83,34 @@ pub const ControlsSource = struct {
         self.followUptime();
     }
 
-    /// Hides the panel.
+    /// Hides the panel and lets the screen idle again.
     pub fn close(self: *ControlsSource) void {
         self.centre.sync(&schema.Config{});
         self.uptime_due_ms = null;
+        self.idle_inhibitor.deinit();
+    }
+
+    /// True when the compositor can inhibit idle; logs once when it cannot.
+    pub fn idleInhibitAvailable(self: *ControlsSource) bool {
+        const connection = self.connection orelse return false;
+        return self.idle_inhibitor.isAvailable(connection);
+    }
+
+    /// True while idling is inhibited.
+    pub fn idleInhibited(self: *const ControlsSource) bool {
+        return self.idle_inhibitor.isOn();
+    }
+
+    /// Turns the idle inhibit on or off; a failure is logged and leaves it off.
+    pub fn setIdleInhibit(self: *ControlsSource, on: bool) void {
+        const connection = self.connection orelse return;
+        self.idle_inhibitor.set(self.allocator, connection, on);
+    }
+
+    /// Draws the inhibitor's surface when the compositor asked, and lets go
+    /// when the compositor closed it. Call once per loop turn.
+    pub fn drawIdleInhibitor(self: *ControlsSource) !void {
+        try self.idle_inhibitor.update();
     }
 
     /// Nothing to poll; returns the time left until the uptime changes.
@@ -282,6 +320,15 @@ test "an open panel refreshes its uptime and shares its demand once" {
     try testing.expectEqualStrings(ok_reply, source.reply("hide"));
     try testing.expectEqual(Demand{}, source.takeDemandChange().?);
     try testing.expectEqual(poll_slot.wait_forever, source.setPollFds(&slots));
+}
+
+test "without a connection the idle inhibit stays off and unavailable" {
+    var source = ControlsSource.init(testing.io, testing.allocator, null);
+    defer source.close();
+    try testing.expect(!source.idleInhibitAvailable());
+    source.setIdleInhibit(true);
+    try testing.expect(!source.idleInhibited());
+    try source.drawIdleInhibitor();
 }
 
 test "requests from controls come out oldest first" {

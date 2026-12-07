@@ -48,6 +48,10 @@ const OpenSurface = struct {
 /// The launcher's surface. Make with `.{}`; free with `deinit` before
 /// closing the connection.
 pub const Panel = struct {
+    /// Draws icons from the overlay set's own icon font when the bars have
+    /// none, so the set keeps that font open while this panel is shown.
+    pub const uses_own_icon_font = true;
+
     allocator: std.mem.Allocator = undefined,
     open: ?OpenSurface = null,
     /// What is shown; null while hidden.

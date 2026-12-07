@@ -14,6 +14,7 @@ const LayerSurface = layer_surface.LayerSurface;
 const BufferPair = @import("../wayland/buffer_pair.zig").BufferPair;
 const Canvas = @import("../draw/canvas.zig").Canvas;
 const Font = @import("../text/font.zig").Font;
+const IconSet = @import("../draw/icon_set.zig").IconSet;
 const FontLibrary = @import("../text/font_face.zig").FontLibrary;
 const font_defaults = @import("../text/defaults.zig");
 const local_time = @import("../clock/local_time.zig");
@@ -76,6 +77,9 @@ const ScenePainter = struct {
 /// The desktop clock's surfaces. Make with `.{}`; free with `deinit` before
 /// the connection and the font library go.
 pub const Panel = struct {
+    /// Draws no icons from the overlay set's own icon font.
+    pub const uses_own_icon_font = false;
+
     allocator: std.mem.Allocator = undefined,
     /// The settings now in force; null while the clock is off.
     settings: ?schema.DesktopClock = null,
@@ -89,6 +93,12 @@ pub const Panel = struct {
         self.closeSurfaces();
         self.surfaces.deinit(self.allocator);
         self.closeFonts();
+    }
+
+    /// Animation frames drawn so far, for the exit log: none, as it does
+    /// not animate.
+    pub fn frameCount(_: *const Panel) u64 {
+        return 0;
     }
 
     /// Repaints on the next `update`, for a new palette.
@@ -119,7 +129,11 @@ pub const Panel = struct {
     }
 
     /// Draws the surfaces that need it with `palette`'s colours.
-    pub fn update(self: *Panel, palette: *const theme.Palette) !void {
+    pub fn update(self: *Panel, font: *Font, icons: ?IconSet, palette: *const theme.Palette) !void {
+        // The clock has fonts of its own and no icons; the parameters keep
+        // the overlays' `update` alike.
+        _ = font;
+        _ = icons;
         const settings = self.settings orelse return;
         const fonts = self.fonts orelse return;
         const now = Moment.read() catch |err| {
@@ -280,5 +294,6 @@ test "a new panel holds nothing" {
     defer panel.deinit();
     try std.testing.expect(panel.settings == null);
     try std.testing.expectEqual(@as(usize, 0), panel.surfaces.items.len);
-    try panel.update(&theme.Palette{});
+    // A panel with nothing shown never reaches the font.
+    try panel.update(undefined, null, &theme.Palette{});
 }

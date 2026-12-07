@@ -9,6 +9,8 @@
 const std = @import("std");
 const schema = @import("../config/schema.zig");
 const theme = @import("../theme.zig");
+const Font = @import("../text/font.zig").Font;
+const IconSet = @import("../draw/icon_set.zig").IconSet;
 const Connection = @import("../wayland/connection.zig").Connection;
 const LayerSurface = @import("../wayland/layer_surface.zig").LayerSurface;
 const BufferPair = @import("../wayland/buffer_pair.zig").BufferPair;
@@ -76,6 +78,9 @@ const Cached = struct {
 /// The wallpaper's surfaces. Make with `.{}`; free with `deinit` before the
 /// connection goes.
 pub const Panel = struct {
+    /// Draws no icons from the overlay set's own icon font.
+    pub const uses_own_icon_font = false;
+
     allocator: std.mem.Allocator = undefined,
     io: std.Io = undefined,
     /// The settings now in force; null while the wallpaper is off.
@@ -126,8 +131,20 @@ pub const Panel = struct {
         return self.hasSurfaceFor(name);
     }
 
+    /// Nothing to do: `update` compares the fill with the palette's on
+    /// every call, so a new palette repaints by itself.
+    pub fn markDirty(_: *Panel) void {}
+
+    /// Crossfade frames drawn so far, for the exit log.
+    pub fn frameCount(self: *const Panel) u64 {
+        return self.animator.frames;
+    }
+
     /// Paints the surfaces whose picture, fill, size or background changed.
-    pub fn update(self: *Panel, palette: *const theme.Palette) !void {
+    pub fn update(self: *Panel, font: *Font, icons: ?IconSet, palette: *const theme.Palette) !void {
+        // Draws no text or icons; the parameters keep the overlays' `update` alike.
+        _ = font;
+        _ = icons;
         const wanted = self.wanted orelse return;
         defer self.dropCache();
         var index: usize = 0;
@@ -349,7 +366,8 @@ test "a new panel holds nothing" {
     defer panel.deinit();
     try std.testing.expect(panel.wanted == null);
     try std.testing.expectEqual(@as(usize, 0), panel.surfaces.items.len);
-    try panel.update(&theme.Palette{});
+    // A panel with nothing shown never reaches the font.
+    try panel.update(undefined, null, &theme.Palette{});
 }
 
 test "only a new picture or fill at the same size fades" {

@@ -8,6 +8,7 @@
 const std = @import("std");
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
+const IconSet = @import("../draw/icon_set.zig").IconSet;
 const FontLibrary = @import("../text/font_face.zig").FontLibrary;
 const font_defaults = @import("../text/defaults.zig");
 const schema = @import("../config/schema.zig");
@@ -49,6 +50,9 @@ const OutputSurface = struct {
 /// The lock screen's surfaces. Make with `.{}`; free with `deinit` before
 /// closing the connection.
 pub const Panel = struct {
+    /// Draws no icons from the overlay set's own icon font.
+    pub const uses_own_icon_font = false;
+
     allocator: std.mem.Allocator = undefined,
     connection: ?*const Connection = null,
     session: ?*SessionLock = null,
@@ -179,7 +183,9 @@ pub const Panel = struct {
     }
 
     /// Follows monitor changes and draws the surfaces that need it.
-    pub fn update(self: *Panel, font: *Font, palette: *const theme.Palette) !void {
+    pub fn update(self: *Panel, font: *Font, icons: ?IconSet, palette: *const theme.Palette) !void {
+        // Draws no icons; the parameter keeps the overlays' `update` alike.
+        _ = icons;
         if (self.session == null) return;
         self.followOutputs();
         const kit = paint_kit.Kit{ .font = font, .icons = null, .big_icons = null, .palette = palette };

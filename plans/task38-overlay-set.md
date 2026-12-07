@@ -28,11 +28,12 @@ Done means: `src/overlays/overlay_shows.zig` is deleted; no file in `src/loop/` 
 
 ## Stage 1: One list for lifetime
 Model: opus
-Status: pending
+Status: done
 Do: Replace the hand-kept per-overlay lists in `overlay_set.zig` (deinit, markDirty, frameCount, closeIconsWhenIdle, icon fallback in update) with `inline for` over the overlay fields, each panel exposing the same small set of members. Move the idle inhibitor to the controls feature. Add tests: icon font closes when the last overlay using it closes; markDirty reaches every overlay.
 Context: See Shared context.
 Check: build + tests pass; all `scripts/check-*.sh` PASS; headless screenshot of the `ryoku` preset looks as before (compare with one taken before the change; give both paths in Notes, then delete them).
-Notes:
+Notes: `overlay_set.zig` deinit/markDirty/frameCount/update/closeIconsWhenIdle are one `inline for` over `overlayNames(OverlaySet)` (every field but `overlay_icons`); all 14 panels now share `deinit`, `markDirty`, `frameCount`, `update(font, icons, palette)` and `pub const uses_own_icon_font` (wallpaper gained a no-op markDirty and counts its crossfade frames; prompt/desktop clock/screenshot/settings report 0 frames). Idle inhibitor moved to `src/loop/controls_source.zig` (`attach`, `setIdleInhibit`, `drawIdleInhibitor`, freed in `close`); `sources.zig`/`event_loop.zig` follow. New tests in overlay_set.zig (icon font lifetime, markDirty reach, 14 overlays) and controls_source.zig.
+Evidence: 1236/1236 tests, all 27 check scripts PASS; ryoku shots `/work/.scratch/before.ppm` and `/work/.scratch/after.ppm` identical except the clock time (deleted). overlay_set.zig is 413 lines until stage 2 removes the showX copies.
 
 ## Stage 2: One path from view to screen
 Model: opus

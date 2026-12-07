@@ -30,7 +30,6 @@ const prompt_panel = @import("../prompt/prompt_panel.zig");
 const PromptView = @import("../prompt/prompt_painter.zig").View;
 const overview_panel = @import("../overview/overview_panel.zig");
 const OverviewView = @import("../overview/overview_painter.zig").View;
-const IdleInhibitor = @import("../wayland/idle_inhibitor.zig").IdleInhibitor;
 const controls_panel = @import("../controls/controls_panel.zig");
 const ControlsView = @import("../controls/sections/section_content.zig").View;
 const dock_panel = @import("../dock/dock_panel.zig");
@@ -48,6 +47,36 @@ fn goneUnless(old: ?SurfaceId, now: ?SurfaceId) ?SurfaceId {
     return if (current == was) null else was;
 }
 
+/// The field of `OverlaySet` that is not an overlay.
+const icon_font_field = "overlay_icons";
+
+/// The names of `Set`'s overlay fields, in field order. Every overlay
+/// type has the same members (`deinit`, `markDirty`, `frameCount`,
+/// `update` and `uses_own_icon_font`), so one `inline for` over these
+/// names reaches each overlay and a new overlay needs only its field.
+fn overlayNames(comptime Set: type) []const []const u8 {
+    comptime {
+        var names: []const []const u8 = &.{};
+        for (@typeInfo(Set).@"struct".field_names) |name| {
+            if (std.mem.eql(u8, name, icon_font_field)) continue;
+            names = names ++ .{name};
+        }
+        return names;
+    }
+}
+
+// True while an overlay that draws from the set's own icon font is shown.
+// Generic over the set so a test can use stand-in overlays.
+fn ownIconsNeeded(set: anytype) bool {
+    const Set = @TypeOf(set.*);
+    inline for (comptime overlayNames(Set)) |name| {
+        if (comptime @FieldType(Set, name).uses_own_icon_font) {
+            if (@field(set, name).surfaceId() != null) return true;
+        }
+    }
+    return false;
+}
+
 /// The overlays; each holds a surface only while it is shown.
 pub const OverlaySet = struct {
     /// What the overlays need to open their own icon font when the bars have none.
@@ -57,6 +86,8 @@ pub const OverlaySet = struct {
         /// The configured icon font family.
         family: []const u8,
     };
+
+    const overlay_names = overlayNames(OverlaySet);
 
     notifications: popup_stack.PopupStack = .{},
     /// The volume and brightness display.
@@ -88,72 +119,35 @@ pub const OverlaySet = struct {
     screenshot: screenshot_overlay.Panel = .{},
     /// The settings window; it also holds the keyboard while shown.
     settings: settings_panel.Panel = .{},
-    /// The control centre's idle inhibit toggle: a 1x1 surface while on.
-    idle_inhibitor: IdleInhibitor = .{},
     /// The icon font for the launcher's and power menu's icons when the bars
     /// have none open; owned here, opened when one of them shows.
     overlay_icons: ?IconSet = null,
 
     /// Removes every overlay from the screen and frees what they hold.
     pub fn deinit(self: *OverlaySet) void {
-        self.notifications.deinit();
-        self.osd.deinit();
-        self.launcher.deinit();
-        self.clipboard.deinit();
-        self.power.deinit();
-        self.overview.deinit();
-        self.lock.deinit();
-        self.prompt.deinit();
-        self.controls.deinit();
-        self.idle_inhibitor.deinit();
-        self.dock.deinit();
-        self.desktop_clock.deinit();
-        self.wallpaper.deinit();
-        self.screenshot.deinit();
-        self.settings.deinit();
+        inline for (overlay_names) |name| @field(self, name).deinit();
         self.closeIcons();
     }
 
     /// Animation frames the overlays have drawn, for the exit log.
     pub fn frameCount(self: *const OverlaySet) u64 {
-        return self.notifications.frameCount() + self.osd.frameCount() + self.launcher.frameCount() + self.clipboard.frameCount() + self.power.frameCount() + self.overview.frameCount() + self.lock.frameCount() + self.controls.frameCount() + self.dock.frameCount();
+        var total: u64 = 0;
+        inline for (overlay_names) |name| total += @field(self, name).frameCount();
+        return total;
     }
 
     /// Repaints every shown overlay on the next `update`, for a new palette.
     pub fn markDirty(self: *OverlaySet) void {
-        self.notifications.markDirty();
-        self.osd.markDirty();
-        self.launcher.markDirty();
-        self.clipboard.markDirty();
-        self.power.markDirty();
-        self.overview.markDirty();
-        self.lock.markDirty();
-        self.prompt.markDirty();
-        self.controls.markDirty();
-        self.dock.markDirty();
-        self.desktop_clock.markDirty();
-        self.screenshot.markDirty();
-        self.settings.markDirty();
+        inline for (overlay_names) |name| @field(self, name).markDirty();
     }
 
     /// Draws the overlays that need it. `bar_icons` is the bars' icon font;
-    /// the launcher and power menu fall back to their own.
+    /// the overlays that use the set's own icon font fall back to it.
     pub fn update(self: *OverlaySet, font: *Font, bar_icons: ?IconSet, palette: *const theme.Palette) !void {
-        try self.notifications.update(font, bar_icons, palette);
-        try self.osd.update(font, bar_icons, palette);
-        try self.launcher.update(font, bar_icons orelse self.overlay_icons, palette);
-        try self.clipboard.update(font, bar_icons orelse self.overlay_icons, palette);
-        try self.power.update(font, bar_icons orelse self.overlay_icons, palette);
-        try self.overview.update(font, bar_icons, palette);
-        try self.lock.update(font, palette);
-        try self.prompt.update(font, bar_icons orelse self.overlay_icons, palette);
-        try self.controls.update(font, bar_icons orelse self.overlay_icons, palette);
-        try self.idle_inhibitor.update();
-        try self.dock.update(font, palette);
-        try self.desktop_clock.update(palette);
-        try self.wallpaper.update(palette);
-        try self.screenshot.update(font, palette);
-        try self.settings.update(font, bar_icons, palette);
+        inline for (overlay_names) |name| {
+            const icons = if (@FieldType(OverlaySet, name).uses_own_icon_font) bar_icons orelse self.overlay_icons else bar_icons;
+            try @field(self, name).update(font, icons, palette);
+        }
     }
 
     /// Shows the notification popups. Returns the id of the surface that was
@@ -318,10 +312,10 @@ pub const OverlaySet = struct {
         };
     }
 
-    // Nothing needs the overlays' own icon font once both surfaces are gone.
+    // Nothing needs the overlays' own icon font once every overlay that uses
+    // it is gone.
     fn closeIconsWhenIdle(self: *OverlaySet) void {
-        if (self.launcher.surfaceId() != null or self.power.surfaceId() != null or self.clipboard.surfaceId() != null) return;
-        if (self.controls.surfaceId() != null or self.prompt.surfaceId() != null) return;
+        if (ownIconsNeeded(self)) return;
         self.closeIcons();
     }
 
@@ -350,4 +344,70 @@ test "a surface counts as gone only when it changed or went" {
     try std.testing.expectEqual(@as(?SurfaceId, null), goneUnless(first, first));
     try std.testing.expectEqual(@as(?SurfaceId, first), goneUnless(first, second));
     try std.testing.expectEqual(@as(?SurfaceId, first), goneUnless(first, null));
+}
+
+// A stand-in overlay for the icon-font tests: shown or not, no Wayland.
+fn FakeOverlay(comptime uses_icons: bool) type {
+    return struct {
+        pub const uses_own_icon_font = uses_icons;
+        shown: bool = false,
+
+        pub fn surfaceId(self: *const @This()) ?SurfaceId {
+            return if (self.shown) @fromBackingInt(@intCast(1)) else null;
+        }
+    };
+}
+
+test "the own icon font is needed until the last overlay using it closes" {
+    const FakeSet = struct {
+        launcher: FakeOverlay(true) = .{},
+        power: FakeOverlay(true) = .{},
+        dock: FakeOverlay(false) = .{},
+        overlay_icons: ?IconSet = null,
+    };
+    var set: FakeSet = .{};
+    set.dock.shown = true;
+    try std.testing.expect(!ownIconsNeeded(&set));
+    set.launcher.shown = true;
+    set.power.shown = true;
+    try std.testing.expect(ownIconsNeeded(&set));
+    set.launcher.shown = false;
+    try std.testing.expect(ownIconsNeeded(&set));
+    set.power.shown = false;
+    try std.testing.expect(!ownIconsNeeded(&set));
+}
+
+test "the own icon font closes when no overlay using it is shown" {
+    const test_family = "Material Icons";
+    const library = try FontLibrary.init();
+    defer library.deinit();
+    var set: OverlaySet = .{};
+    defer set.deinit();
+    set.overlay_icons = IconSet.open(std.testing.allocator, library, test_family, bar_icon_pixel_size) catch |err| switch (err) {
+        // The test font is an optional package; without it there is nothing to check.
+        error.FamilyNotInstalled => return error.SkipZigTest,
+        else => return err,
+    };
+    set.closeIconsWhenIdle();
+    try std.testing.expect(set.overlay_icons == null);
+}
+
+test "markDirty reaches every overlay" {
+    var set: OverlaySet = .{};
+    defer set.deinit();
+    set.markDirty();
+    var reached: usize = 0;
+    inline for (OverlaySet.overlay_names) |name| {
+        // The wallpaper keeps no flag: it compares the palette on each update.
+        if (@hasField(@FieldType(OverlaySet, name), "dirty")) {
+            try std.testing.expect(@field(set, name).dirty);
+            reached += 1;
+        }
+    }
+    try std.testing.expectEqual(OverlaySet.overlay_names.len - 1, reached);
+}
+
+test "the set has fourteen overlays and the icon font is not one" {
+    try std.testing.expectEqual(@as(usize, 14), OverlaySet.overlay_names.len);
+    for (OverlaySet.overlay_names) |name| try std.testing.expect(!std.mem.eql(u8, name, icon_font_field));
 }

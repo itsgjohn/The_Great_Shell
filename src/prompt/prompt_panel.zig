@@ -41,6 +41,10 @@ const OpenSurface = struct {
 /// The prompt's surface. Make with `.{}`; free with `deinit` before closing
 /// the connection.
 pub const Panel = struct {
+    /// Draws icons from the overlay set's own icon font when the bars have
+    /// none, so the set keeps that font open while this panel is shown.
+    pub const uses_own_icon_font = true;
+
     allocator: std.mem.Allocator = undefined,
     open: ?OpenSurface = null,
     /// What is shown; null while hidden. Its texts are borrowed from the
@@ -106,6 +110,12 @@ pub const Panel = struct {
         const was_closed = self.compositor_closed;
         self.compositor_closed = false;
         return was_closed;
+    }
+
+    /// Animation frames drawn so far, for the exit log: none, as it does
+    /// not animate.
+    pub fn frameCount(_: *const Panel) u64 {
+        return 0;
     }
 
     /// Repaints on the next `update`, for a new palette.

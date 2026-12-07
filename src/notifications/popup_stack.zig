@@ -65,6 +65,9 @@ const OpenSurface = struct {
 /// The popups. Make with `.{}`; free with `deinit` before closing the
 /// connection.
 pub const PopupStack = struct {
+    /// Draws no icons from the overlay set's own icon font.
+    pub const uses_own_icon_font = false;
+
     allocator: std.mem.Allocator = undefined,
     open: ?OpenSurface = null,
     corner: schema.NotificationCorner = .top_right,

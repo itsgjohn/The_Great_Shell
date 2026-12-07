@@ -48,6 +48,9 @@ const OpenSurface = struct {
 /// The settings window's surface. Make with `.{}`; free with `deinit`
 /// before closing the connection.
 pub const Panel = struct {
+    /// Draws no icons from the overlay set's own icon font.
+    pub const uses_own_icon_font = false;
+
     allocator: std.mem.Allocator = undefined,
     open: ?OpenSurface = null,
     /// What is shown; null while hidden.
@@ -111,6 +114,12 @@ pub const Panel = struct {
         const was_closed = self.compositor_closed;
         self.compositor_closed = false;
         return was_closed;
+    }
+
+    /// Animation frames drawn so far, for the exit log: none, as it does
+    /// not animate.
+    pub fn frameCount(_: *const Panel) u64 {
+        return 0;
     }
 
     /// Repaints on the next `update`, for a new palette.

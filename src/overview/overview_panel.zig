@@ -48,6 +48,9 @@ const OpenSurface = struct {
 /// The overview's surface. Make with `.{}`; free with `deinit` before
 /// closing the connection.
 pub const Panel = struct {
+    /// Draws no icons from the overlay set's own icon font.
+    pub const uses_own_icon_font = false;
+
     allocator: std.mem.Allocator = undefined,
     open: ?OpenSurface = null,
     /// What is shown; null while hidden.

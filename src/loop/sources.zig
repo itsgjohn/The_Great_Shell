@@ -251,10 +251,10 @@ pub const Sources = struct {
             self.settings.open();
             self.settings.show(bars);
         }
-        while (self.controls.nextAction()) |action| self.carryOutControl(action, bars, config);
+        while (self.controls.nextAction()) |action| self.carryOutControl(action, config);
         if (self.controls.takeDemandChange()) |demand| self.shareDemand(demand, bars, config);
         if (!self.controls.isOpen()) return;
-        if (self.controls.setData(self.controlsData(bars))) self.controls.show(bars);
+        if (self.controls.setData(self.controlsData())) self.controls.show(bars);
     }
 
     // Opens or closes the readers the open panel needs.
@@ -270,7 +270,7 @@ pub const Sources = struct {
     }
 
     // What the readers know that the panel's sections show.
-    fn controlsData(self: *const Sources, bars: *BarSet) panel_data.Data {
+    fn controlsData(self: *Sources) panel_data.Data {
         var data = panel_data.Data{};
         self.system.fillControlsData(&data);
         self.notifications.fillControlsData(&data.notifications);
@@ -278,13 +278,13 @@ pub const Sources = struct {
         data.brightness = self.osd.brightness_percent;
         data.music = self.music.currentReading();
         const wants_idle = self.controls.centre.settings.toggles.contains(.idle_inhibit);
-        data.idle_inhibit_available = wants_idle and bars.overlays.idle_inhibitor.isAvailable(bars.connection);
-        data.idle_inhibit_on = bars.overlays.idle_inhibitor.isOn();
+        data.idle_inhibit_available = wants_idle and self.controls.idleInhibitAvailable();
+        data.idle_inhibit_on = self.controls.idleInhibited();
         return data;
     }
 
     // Hands one request from a control to the source that owns the thing.
-    fn carryOutControl(self: *Sources, action: ControlAction, bars: *BarSet, config: *const schema.Config) void {
+    fn carryOutControl(self: *Sources, action: ControlAction, config: *const schema.Config) void {
         switch (action) {
             .set_wifi => |on| {
                 logToggle("wifi", on);
@@ -300,7 +300,7 @@ pub const Sources = struct {
             },
             .set_idle_inhibit => |on| {
                 logToggle("idle_inhibit", on);
-                bars.overlays.idle_inhibitor.set(bars.allocator, bars.connection, on);
+                self.controls.setIdleInhibit(on);
             },
             .set_volume => |percent| {
                 std.log.info("controls: set volume {d}", .{percent});

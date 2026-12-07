@@ -85,6 +85,7 @@ pub fn run(
     sources.clipboard.attach(connection);
     sources.dock.attach(connection);
     sources.screenshot.attach(connection);
+    sources.controls.attach(connection);
     sources.settings.attachFile(store.filePath());
     sources.sync(&store.config);
     defer sources.close();
@@ -109,6 +110,7 @@ pub fn run(
         if (sources.prompt.follow(&sources.polkit, &sources.keyring)) sources.prompt.show(bars);
         while (bars.overlays.lock.takeEvent()) |event| sources.lock.compositorSaid(event, bars);
         try bars.update();
+        try sources.controls.drawIdleInhibitor();
         if (bars.overlays.launcher.takeCompositorClosed()) sources.launcher.surfaceGone(bars);
         if (bars.overlays.clipboard.takeCompositorClosed()) sources.clipboard.surfaceGone(bars);
         if (bars.overlays.power.takeCompositorClosed()) sources.power.surfaceGone(bars);
