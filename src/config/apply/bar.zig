@@ -12,26 +12,17 @@ const Entry = ini_reader.Entry;
 const Diagnostic = ini_reader.Diagnostic;
 const ValueError = value_parser.ValueError;
 
-/// Applies one `[bar]` key.
+/// Applies one `[bar]` module list key; the simple `[bar]` keys are applied
+/// from the catalog (see `from_catalog.zig`).
 pub fn applyBar(target: *schema.Bar, entry: Entry, diagnostic: *Diagnostic) ValueError!bool {
     const key = entry.key;
     const value = entry.value;
-    if (std.mem.eql(u8, key, "enabled")) {
-        target.enabled = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "position")) {
-        target.position = try value_parser.parseEnum(schema.BarPosition, value, diagnostic);
-    } else if (std.mem.eql(u8, key, "height")) {
-        target.height = try value_parser.parseInt(value, schema.min_bar_height, schema.max_bar_height, diagnostic);
-    } else if (std.mem.eql(u8, key, "left")) {
+    if (std.mem.eql(u8, key, "left")) {
         target.left = try value_parser.parseModuleList(value, diagnostic);
     } else if (std.mem.eql(u8, key, "center")) {
         target.center = try value_parser.parseModuleList(value, diagnostic);
     } else if (std.mem.eql(u8, key, "right")) {
         target.right = try value_parser.parseModuleList(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "label_icon")) {
-        target.label_icon = try value_parser.parseName(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "popouts")) {
-        target.popouts = try value_parser.parseBool(value, diagnostic);
     } else return false;
     return true;
 }

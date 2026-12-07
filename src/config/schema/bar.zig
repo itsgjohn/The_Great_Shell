@@ -10,10 +10,6 @@ const Name = common.Name;
 /// Most modules one bar area (left, center or right) can hold.
 pub const max_bar_modules = 8;
 
-/// Smallest and largest bar height in pixels.
-pub const min_bar_height = 16;
-pub const max_bar_height = 128;
-
 /// Things that can sit on the bar. The names are the ones used in the file.
 pub const BarModule = enum { tags, title, clock, tray, audio, network, bluetooth, battery, music, controls };
 

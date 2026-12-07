@@ -20,6 +20,7 @@ test {
     _ = @import("config/config_writer.zig");
     _ = @import("settings/value_text.zig");
     _ = @import("settings/catalog.zig");
+    _ = @import("settings/catalog_targets.zig");
     _ = @import("preset/presets.zig");
     _ = @import("preset/preset_command.zig");
     _ = @import("session/session_files.zig");
@@ -40,6 +41,7 @@ test {
     _ = @import("loop/settings_feature.zig");
     _ = @import("config/apply/appearance.zig");
     _ = @import("config/apply/bar.zig");
+    _ = @import("config/apply/from_catalog.zig");
     _ = @import("config/apply/overlays.zig");
     _ = @import("config/apply/dock.zig");
     _ = @import("config/apply/desktop_clock.zig");

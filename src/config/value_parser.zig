@@ -47,9 +47,12 @@ pub fn parseColour(text: []const u8, diagnostic: *ini_reader.Diagnostic) ValueEr
     return theme.Rgb.parseHex(text) orelse fail(diagnostic, "expected a colour like #rrggbb");
 }
 
+/// The message for a name that is not one of a choice's names.
+pub const not_allowed_name = "not one of the allowed names";
+
 /// Parses one of the names of enum `T`.
 pub fn parseEnum(comptime T: type, text: []const u8, diagnostic: *ini_reader.Diagnostic) ValueError!T {
-    return std.meta.stringToEnum(T, text) orelse fail(diagnostic, "not one of the allowed names");
+    return std.meta.stringToEnum(T, text) orelse fail(diagnostic, not_allowed_name);
 }
 
 /// Parses free text such as a font family, up to `schema.max_name_length` bytes.

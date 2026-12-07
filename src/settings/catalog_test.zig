@@ -68,6 +68,17 @@ test "range ends and choices match what the loader accepts" {
     }
 }
 
+test "every target has the same tag as its kind" {
+    for (catalog.sections) |section| {
+        for (section.settings) |setting| {
+            if (setting.target == .none) continue;
+            if (std.mem.eql(u8, @tagName(setting.target), @tagName(setting.kind))) continue;
+            std.debug.print("[{s}] {s}: target {s} but kind {s}\n", .{ section.name, setting.key, @tagName(setting.target), @tagName(setting.kind) });
+            return error.TargetKindMismatch;
+        }
+    }
+}
+
 fn expectKindMatches(section: []const u8, setting: catalog.Setting) !void {
     var buffer: [64]u8 = undefined;
     switch (setting.kind) {

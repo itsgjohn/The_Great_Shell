@@ -23,11 +23,12 @@ Done means: simple int/bool/enum/colour keys are applied from the catalog by pla
 
 ## Stage 1: Catalog-driven apply for one section
 Model: opus
-Status: pending
+Status: done
 Do: Before changing anything, record the parsed result and warnings for both presets and a test file with out-of-range and unknown values (`/work/.scratch/config-before.txt`, via an existing debug/dump path or a test). Make one section (e.g. `[bar]`) apply from the catalog; move its ranges into the catalog and delete its `min_*`/`max_*`.
 Context: See Shared context.
 Check: build + tests pass; the recorded results are identical after the change.
-Notes:
+Notes: Done. check-presets "minimal draws the same pixels" failed once and passed on rerun (screenshot flake). Choice: `Setting.target` (`catalog.Target`, in `src/settings/catalog_targets.zig`) names a tiny accessor per key (`fn(*Config) *u32` / `*bool` / `*Name`; enums use a `choiceSetter(T, field)` that takes the name). Entries opt in with `.at(.{ .int = catalog_targets.barHeight })`; `src/config/apply/from_catalog.zig` applies any key with a target (kind+range from the catalog) before the hand-written switch in `apply.zig`; `[bar]` enabled/position/height/label_icon/popouts moved, lists stay in `apply/bar.zig`; `min_/max_bar_height` deleted; catalog_test checks target tag == kind tag. Stage 2 adds a `float` tag the same way; catalog.zig plus accessors will pass 400 lines, so split accessors per section.
+Before/after: `/work/.scratch/config-before.txt` (4077 lines, KEEP until stage 2 is done) matched the after run exactly (cmp). The dump source `/work/.scratch/config_dump_scratch.zig` is kept too. Re-record with `/work/.scratch/config_dump_scratch.zig`: copy to `src/config/`, add to `src/test_modules.zig`, `zig build test`, `grep -E "^(DUMP|  )"` the log, then remove it again.
 
 ## Stage 2: Remaining sections and the round-trip test
 Model: sonnet

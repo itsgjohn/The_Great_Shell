@@ -18,6 +18,7 @@ const dock = @import("apply/dock.zig");
 const desktop_clock = @import("apply/desktop_clock.zig");
 const wallpaper = @import("apply/wallpaper.zig");
 const screenshot = @import("apply/screenshot.zig");
+const from_catalog = @import("apply/from_catalog.zig");
 const test_kit = @import("apply/test_kit.zig");
 
 const Config = schema.Config;
@@ -86,9 +87,11 @@ pub fn applyText(text: []const u8, diagnostic: *Diagnostic, warnings: WarningSin
     return config;
 }
 
-/// Sets one field. Returns false when the key does not exist in the section.
+/// Sets one field, from the catalog when it describes the key, else by the
+/// section's hand-written code. Returns false when the key does not exist in the section.
 /// `warnings` takes the unknown names of list values that skip them.
 fn applyEntry(config: *Config, section: Section, entry: Entry, diagnostic: *Diagnostic, warnings: WarningSink) ApplyError!bool {
+    if (try from_catalog.applyFromCatalog(config, entry, diagnostic)) return true;
     return switch (section) {
         .theme => appearance.applyTheme(&config.theme, entry, diagnostic),
         .bar => bar.applyBar(&config.bar, entry, diagnostic),

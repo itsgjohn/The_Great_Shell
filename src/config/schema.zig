@@ -25,8 +25,6 @@ pub const Path = common.Path;
 pub const Switch = common.Switch;
 
 pub const max_bar_modules = bar.max_bar_modules;
-pub const min_bar_height = bar.min_bar_height;
-pub const max_bar_height = bar.max_bar_height;
 pub const BarModule = bar.BarModule;
 pub const BarPosition = bar.BarPosition;
 pub const ModuleList = bar.ModuleList;

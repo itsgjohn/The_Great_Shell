@@ -10,6 +10,9 @@ const std = @import("std");
 const schema = @import("../config/schema.zig");
 const theme = @import("../theme.zig");
 const value_text = @import("value_text.zig");
+const catalog_targets = @import("catalog_targets.zig");
+
+pub const Target = catalog_targets.Target;
 
 /// Bounds and step of a whole-number setting.
 pub const IntRange = struct { min: u32, max: u32, step: u32 };
@@ -46,6 +49,15 @@ pub const Setting = struct {
     label: []const u8,
     help: []const u8,
     kind: Kind,
+    /// Where the loader sets the value; `.none` for hand-written keys.
+    target: Target = .none,
+
+    /// This setting, applied by the loader through `target`.
+    fn at(self: Setting, target: Target) Setting {
+        var copy = self;
+        copy.target = target;
+        return copy;
+    }
 };
 
 /// One section of the file, shown as one page.
@@ -107,14 +119,14 @@ const theme_settings = [_]Setting{
 /// Every section, in the order the settings window lists them.
 pub const sections = [_]Section{
     .{ .name = "bar", .label = "Bar", .settings = &.{
-        enabled("Show the bar on every output."),
-        choice("position", "Position", "Screen edge the bar sticks to.", schema.BarPosition),
-        int("height", "Height", "Bar height in pixels.", schema.min_bar_height, schema.max_bar_height, 2),
+        enabled("Show the bar on every output.").at(.{ .toggle = catalog_targets.barEnabled }),
+        choice("position", "Position", "Screen edge the bar sticks to.", schema.BarPosition).at(.{ .choice = catalog_targets.barPosition }),
+        int("height", "Height", "Bar height in pixels.", 16, 128, 2).at(.{ .int = catalog_targets.barHeight }),
         plain("left", "Left modules", "Modules in the left area, in order.", .{ .module_list = bar_modules }),
         plain("center", "Centre modules", "Modules in the centre area, in order.", .{ .module_list = bar_modules }),
         plain("right", "Right modules", "Modules in the right area, in order.", .{ .module_list = bar_modules }),
-        plain("label_icon", "Label icon", "Icon name drawn left of the bar label; empty for none.", .text),
-        toggle("popouts", "Popouts", "Hovering a module opens a card with details."),
+        plain("label_icon", "Label icon", "Icon name drawn left of the bar label; empty for none.", .text).at(.{ .text = catalog_targets.barLabelIcon }),
+        toggle("popouts", "Popouts", "Hovering a module opens a card with details.").at(.{ .toggle = catalog_targets.barPopouts }),
     } },
     .{ .name = "clock", .label = "Clock", .settings = &.{
         toggle("seconds", "Seconds", "Show seconds in the bar clock."),
