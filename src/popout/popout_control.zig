@@ -14,13 +14,13 @@ const popout_content = @import("popout_content.zig");
 /// What a card on `bar` shows, taken from what the bar shows.
 pub fn cardData(bars: *const BarSet, bar: *const Bar) popout_content.Data {
     return .{
-        .battery = bar.battery,
-        .audio = bar.audio,
-        .network = bar.network,
+        .battery = bar.battery.reading,
+        .audio = bar.audio.reading,
+        .network = bar.network.reading,
         .wifi = bars.wifi,
-        .bluetooth = bar.bluetooth,
+        .bluetooth = bar.bluetooth.reading,
         .bluetooth_details = bars.bluetooth_details,
-        .music = bar.music,
+        .music = bar.music.reading,
         .music_cover = bars.music_cover,
     };
 }

@@ -218,13 +218,13 @@ pub const SystemSource = struct {
     /// Hands the bars every indicator's state; a stopped reader shows none.
     pub fn show(self: *const SystemSource, bars: *BarSet) void {
         const reading = if (self.battery) |reader| reader.reading else battery_state.Reading{};
-        bars.showBattery(reading);
+        bars.update(.{ .battery = reading });
         const network = if (self.network) |reader| reader.reading else network_state.Reading{};
-        bars.showNetwork(network);
+        bars.update(.{ .network = network });
         const wifi = if (self.wifi) |reader| reader.details else wifi_state.Details{};
         bars.showWifi(wifi);
         const bluetooth = if (self.bluetooth) |reader| reader.reading else bluetooth_state.Reading{};
-        bars.showBluetooth(bluetooth);
+        bars.update(.{ .bluetooth = bluetooth });
         const bluetooth_details = if (self.bluetooth) |reader| reader.details else bluetooth_state.Details{};
         bars.showBluetoothDetails(bluetooth_details);
     }

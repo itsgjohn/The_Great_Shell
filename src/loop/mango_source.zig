@@ -81,8 +81,8 @@ pub const MangoSource = struct {
 
     /// Hands the bars the Mango state, or none when Mango is not followed.
     pub fn show(self: *const MangoSource, bars: *BarSet) void {
-        const watcher = if (self.watcher) |*open_watcher| open_watcher else return bars.showMango(null);
-        bars.showMango(&watcher.state);
+        const watcher = if (self.watcher) |*open_watcher| open_watcher else return bars.update(.{ .mango = null });
+        bars.update(.{ .mango = &watcher.state });
     }
 
     /// Tells the others (an open overview) that the tags or windows changed.

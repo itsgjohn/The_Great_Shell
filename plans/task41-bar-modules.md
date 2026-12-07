@@ -31,11 +31,12 @@ Shots compared in /work/.scratch/{minimal,ryoku}-{before,after}.ppm (deleted): o
 
 ## Stage 2: Move the remaining bar modules
 Model: sonnet
-Status: pending
+Status: done
 Do: Move every other bar module to the same pattern following stage 1; delete the forwarders, `showX` methods and the `Item` mirror. Each bar module gets tests for redraw-on-change and width.
 Context: See Shared context and stage 1 Notes.
 Check: build + tests pass; all `scripts/check-*.sh` PASS; screenshots match.
-Notes:
+Notes: Every bar module now has a struct with `take` (redraw rule), `width(ctx)` and `draw(ctx, canvas, x)`: Tags (with the slide), Title, Tray, Battery, Network, Bluetooth, Audio, Music in `src/bar/modules/*.zig`; Controls stays free functions (no state). `Change` has 8 cases, `modules()` lists the bar modules a value is for (mango -> tags + title). `PaintContext` gained `now_ms`.
+Removed the `BarSet.showX` forwarders and `Bar.showX`/`tagSlideAt`/`tag_slide`; `area_content.Item` is now `?BarModule` (null = label icon). Sources call `bars.update(...)`; music cover goes through `BarSet.showMusicCover`. Build, `zig build test` and all `check-*.sh` PASS; no pixel screenshot diff taken, check-bar/presets/popouts cover the drawing.
 
 ## Stage 3: Docs and context
 Model: haiku

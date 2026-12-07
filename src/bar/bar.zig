@@ -18,22 +18,19 @@ const mango_state = @import("../mango/mango_state.zig");
 const layout = @import("layout.zig");
 const tags_module = @import("modules/tags.zig");
 const clock_module = @import("modules/clock.zig");
-const bar_modules = @import("bar_modules.zig");
+const title_module = @import("modules/title.zig");
 const tray_module = @import("modules/tray.zig");
+const battery_module = @import("modules/battery.zig");
+const network_module = @import("modules/network.zig");
+const bluetooth_module = @import("modules/bluetooth.zig");
+const audio_module = @import("modules/audio.zig");
+const music_module = @import("modules/music.zig");
+const bar_modules = @import("bar_modules.zig");
 const controls_module = @import("modules/controls.zig");
-const battery_state = @import("../battery/battery_state.zig");
-const network_state = @import("../network/network_state.zig");
-const bluetooth_state = @import("../bluetooth/bluetooth_state.zig");
-const audio_state = @import("../audio/audio_state.zig");
-const music_state = @import("../music/music_state.zig");
-const TrayEntry = @import("../tray/tray_icons.zig").Entry;
 const bar_painter = @import("bar_painter.zig");
 const popout_kind = @import("../popout/popout_kind.zig");
 const Animator = @import("../anim/animator.zig").Animator;
 const HoverFade = @import("../anim/hover_fade.zig").HoverFade;
-const Tween = @import("../anim/tween.zig").Tween;
-const easing = @import("../anim/easing.zig");
-const durations = @import("../anim/durations.zig");
 const monotonic = @import("../anim/monotonic.zig");
 
 /// The reference shell's name for its bar, so compositor rules still match.
@@ -61,17 +58,15 @@ pub const Bar = struct {
     areas: [layout.area_count]schema.ModuleList,
     /// The output's name, which is also Mango's name for the monitor.
     output_name: mango_state.MonitorName,
-    tags: [tags_module.slot_count]mango_state.Tag = @splat(.{}),
-    title: mango_state.Title = .{},
+    tags: tags_module.Tags = .{},
+    title: title_module.Title = .{},
     clock: clock_module.Clock = .{},
-    /// Borrowed from the tray, which hands over new entries before it frees
-    /// the old ones.
-    tray_entries: []const TrayEntry = &.{},
-    battery: battery_state.Reading = .{},
-    network: network_state.Reading = .{},
-    bluetooth: bluetooth_state.Reading = .{},
-    audio: audio_state.Reading = .{},
-    music: music_state.Reading = .{},
+    tray: tray_module.Tray = .{},
+    battery: battery_module.Battery = .{},
+    network: network_module.Network = .{},
+    bluetooth: bluetooth_module.Bluetooth = .{},
+    audio: audio_module.Audio = .{},
+    music: music_module.Music = .{},
     buffers: BufferPair,
     /// Set when something shown changed; cleared once it is on screen.
     dirty: bool = true,
@@ -84,9 +79,6 @@ pub const Bar = struct {
     /// Where each popout trigger was in the last paint, for hover and clicks.
     popout_spans: popout_kind.Spans = .initFill(null),
     animator: Animator,
-    /// The active mark's position in tag slots while it slides to another
-    /// tag; null when it rests (always, with animation off).
-    tag_slide: ?Tween = null,
     /// The popout trigger module under the pointer, lit while hovered; the
     /// item number is the `popout_kind.Kind`'s.
     hover: HoverFade = .{},
@@ -147,29 +139,15 @@ pub const Bar = struct {
         return self.surface.id();
     }
 
-    /// Takes the tags and title of this bar's monitor from `state` (null: no
-    /// Mango, so empty tags and no title). Marks the bar for a repaint only
-    /// when something it shows changed.
-    pub fn showMango(self: *Bar, state: ?*const mango_state.MangoState) void {
+    // Takes the tags and title of this bar's monitor from `state` (null: no
+    // Mango, so empty tags and no title). True when either one changed.
+    fn takeMango(self: *Bar, state: ?*const mango_state.MangoState) bool {
         const monitor = findMonitor(state, self.output_name.slice()) orelse &mango_state.Monitor{};
         const tags = if (self.shows(.tags)) monitor.tags else @as([tags_module.slot_count]mango_state.Tag, @splat(.{}));
         const title = if (self.shows(.title)) monitor.title else mango_state.Title{};
-        if (std.meta.eql(tags, self.tags) and std.meta.eql(title, self.title)) return;
-        const was_active = tags_module.activeSlot(&self.tags);
-        self.tags = tags;
-        self.title = title;
-        self.dirty = true;
-        self.slideTagMark(was_active, monotonic.nowMs());
-    }
-
-    // Starts the active mark sliding from the tag that was active, from
-    // where it is now when it is still on its way from an earlier switch.
-    fn slideTagMark(self: *Bar, was_active: ?u8, now_ms: i64) void {
-        const to = tags_module.activeSlot(&self.tags) orelse return;
-        const from_slot = was_active orelse return;
-        if (from_slot == to) return;
-        const from = if (self.tag_slide) |slide| slide.valueAt(now_ms) else @as(f32, @floatFromInt(from_slot));
-        self.tag_slide = self.animator.start("tag", from, @floatFromInt(to), durations.tag_slide_ms, easing.standard, now_ms);
+        const tags_changed = self.tags.take(tags, &self.animator, monotonic.nowMs());
+        const title_changed = self.title.take(title);
+        return tags_changed or title_changed;
     }
 
     /// Lights the popout trigger module under the pointer (null: none); the
@@ -184,81 +162,28 @@ pub const Bar = struct {
         return self.hover.of(@backingInt(kind), now_ms);
     }
 
-    /// Where the sliding active mark is at `now_ms`, in tag slots; null
-    /// when it rests on the active tag.
-    pub fn tagSlideAt(self: *const Bar, now_ms: i64) ?f32 {
-        const slide = self.tag_slide orelse return null;
-        return slide.valueAt(now_ms);
-    }
-
-    /// Hands `change` to its module when this bar shows that module, and
-    /// marks the bar for a repaint when the module says the change is visible.
+    /// Hands `change` to its modules when this bar shows one of them, and
+    /// marks the bar for a repaint when a module says the change is visible.
     pub fn update(self: *Bar, change: bar_modules.Change) void {
-        if (!self.shows(change.module())) return;
+        if (!self.showsAny(change.modules())) return;
         const visible = switch (change) {
             .clock => |text| self.clock.take(text),
+            .mango => |state| self.takeMango(state),
+            .tray => |entries| self.tray.take(entries),
+            .battery => |reading| self.battery.take(reading),
+            .network => |reading| self.network.take(reading),
+            .bluetooth => |reading| self.bluetooth.take(reading),
+            .audio => |reading| self.audio.take(reading),
+            .music => |reading| self.music.take(reading),
         };
         if (visible) self.dirty = true;
-    }
-
-    /// Takes the tray icons to draw (empty without a tray); marks the bar
-    /// for a repaint when it shows the tray.
-    pub fn showTray(self: *Bar, entries: []const TrayEntry) void {
-        if (!self.shows(.tray)) return;
-        self.tray_entries = entries;
-        self.dirty = true;
-    }
-
-    /// Takes the battery reading; marks the bar for a repaint when it shows
-    /// the battery and the reading changed.
-    pub fn showBattery(self: *Bar, reading: battery_state.Reading) void {
-        if (!self.shows(.battery)) return;
-        // The estimates are kept for the popout but do not show on the bar.
-        if (!reading.looksLike(self.battery)) self.dirty = true;
-        self.battery = reading;
-    }
-
-    /// Takes the network reading; marks the bar for a repaint when it shows
-    /// the network and the reading changed.
-    pub fn showNetwork(self: *Bar, reading: network_state.Reading) void {
-        if (!self.shows(.network)) return;
-        if (std.meta.eql(reading, self.network)) return;
-        self.network = reading;
-        self.dirty = true;
-    }
-
-    /// Takes the bluetooth reading; marks the bar for a repaint when it shows
-    /// bluetooth and the reading changed.
-    pub fn showBluetooth(self: *Bar, reading: bluetooth_state.Reading) void {
-        if (!self.shows(.bluetooth)) return;
-        if (std.meta.eql(reading, self.bluetooth)) return;
-        self.bluetooth = reading;
-        self.dirty = true;
-    }
-
-    /// Takes the audio reading; marks the bar for a repaint when it shows
-    /// audio and the reading changed.
-    pub fn showAudio(self: *Bar, reading: audio_state.Reading) void {
-        if (!self.shows(.audio)) return;
-        if (std.meta.eql(reading, self.audio)) return;
-        self.audio = reading;
-        self.dirty = true;
-    }
-
-    /// Takes the music reading; marks the bar for a repaint when it shows
-    /// music and the reading changed.
-    pub fn showMusic(self: *Bar, reading: music_state.Reading) void {
-        if (!self.shows(.music)) return;
-        if (std.meta.eql(reading, self.music)) return;
-        self.music = reading;
-        self.dirty = true;
     }
 
     /// Returns the index of the tray icon under `x` (surface pixels), or
     /// null when the pointer is not over one.
     pub fn trayItemAt(self: *const Bar, x: f64) ?usize {
         const tray_x = self.tray_x orelse return null;
-        return tray_module.hitTest(x - @as(f64, @floatFromInt(tray_x)), self.tray_entries.len);
+        return tray_module.hitTest(x - @as(f64, @floatFromInt(tray_x)), self.tray.entries.len);
     }
 
     /// Returns the popout trigger under `x` (surface pixels) and where it
@@ -305,16 +230,21 @@ pub const Bar = struct {
 
     // True while the tag mark slides or a highlight fades.
     fn isMoving(self: *const Bar, now_ms: i64) bool {
-        if (self.tag_slide) |slide| {
-            if (!slide.done(now_ms)) return true;
-        }
-        return self.hover.moving(now_ms);
+        return self.tags.moving(now_ms) or self.hover.moving(now_ms);
     }
 
     // Nothing moves any more, so the finished tweens go.
     fn settle(self: *Bar) void {
-        self.tag_slide = null;
+        self.tags.settle();
         self.hover.settle();
+    }
+
+    // True when the bar shows at least one of `modules`.
+    fn showsAny(self: *const Bar, modules: []const schema.BarModule) bool {
+        for (modules) |module| {
+            if (self.shows(module)) return true;
+        }
+        return false;
     }
 
     /// Returns whether one of the bar's areas holds `module`.

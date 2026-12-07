@@ -104,7 +104,8 @@ pub const MusicSource = struct {
     /// Hands the bars the music and its cover; none while closed.
     pub fn show(self: *const MusicSource, bars: *BarSet) void {
         const reading = if (self.reader) |reader| reader.reading else music_state.Reading{};
-        bars.showMusic(reading, self.cover.cover());
+        bars.showMusicCover(self.cover.cover());
+        bars.update(.{ .music = reading });
     }
 
     /// Sends a popout button to the chosen player, if the reader runs.

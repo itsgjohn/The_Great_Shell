@@ -5,55 +5,71 @@
 const std = @import("std");
 const theme = @import("../../theme.zig");
 const Canvas = @import("../../draw/canvas.zig").Canvas;
-const Font = @import("../../text/font.zig").Font;
 const IconSet = @import("../../draw/icon_set.zig").IconSet;
 const layout = @import("../layout.zig");
 const battery_state = @import("../../battery/battery_state.zig");
+
+const PaintContext = @import("paint_context.zig").PaintContext;
 
 const Reading = battery_state.Reading;
 
 /// Space between the icon and the percent.
 pub const icon_gap: u32 = 4;
 
-/// Returns how wide the module is for `reading`; 0 hides it.
-pub fn width(icons: ?IconSet, font: *Font, reading: Reading) !u32 {
-    if (!reading.present) return 0;
-    var buffer: [battery_state.text_capacity]u8 = undefined;
-    const text_width = try font.measure(reading.percentText(&buffer));
-    const set = icons orelse return text_width;
-    return try set.width(reading.iconName()) + icon_gap + text_width;
-}
+/// The battery module of one bar.
+pub const Battery = struct {
+    reading: Reading = .{},
 
-/// Draws the module with its left edge at `x`. The text stands on
-/// `text_baseline`; the icon is centred on a bar `bar_height` high. A low
-/// battery is drawn in the palette's error colour.
-pub fn draw(
-    canvas: Canvas,
-    x: i32,
-    text_baseline: i32,
-    bar_height: u32,
-    icons: ?IconSet,
-    font: *Font,
-    reading: Reading,
-    palette: *const theme.Palette,
-) !void {
-    const colour = if (reading.isLow()) palette.@"error" else palette.on_surface;
-    var text_x = x;
-    if (icons) |set| {
-        const metrics = set.metrics();
-        const baseline = layout.centredBaseline(bar_height, metrics.ascent, metrics.descent);
-        const name = reading.iconName();
-        try set.draw(canvas, x, baseline, name, colour);
-        text_x += @as(i32, @intCast(try set.width(name) + icon_gap));
+    /// Keeps `reading` and returns true when it looks different from the one
+    /// shown. The estimates stay in the popout, so they do not count.
+    pub fn take(self: *Battery, reading: Reading) bool {
+        const visible = !reading.looksLike(self.reading);
+        self.reading = reading;
+        return visible;
     }
-    var buffer: [battery_state.text_capacity]u8 = undefined;
-    try font.draw(canvas, text_x, text_baseline, reading.percentText(&buffer), colour);
-}
+
+    /// Returns how wide the module is; 0 hides it.
+    pub fn width(self: *const Battery, context: *const PaintContext) !u32 {
+        if (!self.reading.present) return 0;
+        var buffer: [battery_state.text_capacity]u8 = undefined;
+        const text_width = try context.font.measure(self.reading.percentText(&buffer));
+        const set = context.icons orelse return text_width;
+        return try set.width(self.reading.iconName()) + icon_gap + text_width;
+    }
+
+    /// Draws the module with its left edge at `x`. A low battery is drawn in
+    /// the palette's error colour.
+    pub fn draw(self: *const Battery, context: *const PaintContext, canvas: Canvas, x: i32) !void {
+        const colour = if (self.reading.isLow()) context.palette.@"error" else context.palette.on_surface;
+        var text_x = x;
+        if (context.icons) |set| {
+            const metrics = set.metrics();
+            const baseline = layout.centredBaseline(context.height, metrics.ascent, metrics.descent);
+            const name = self.reading.iconName();
+            try set.draw(canvas, x, baseline, name, colour);
+            text_x += @as(i32, @intCast(try set.width(name) + icon_gap));
+        }
+        var buffer: [battery_state.text_capacity]u8 = undefined;
+        try context.font.draw(canvas, text_x, context.baseline, self.reading.percentText(&buffer), colour);
+    }
+};
 
 test "a battery that is not there takes no room" {
     // Hidden before any font is touched.
-    try std.testing.expectEqual(@as(u32, 0), try width(null, undefined, .{}));
+    const battery = Battery{};
+    try std.testing.expectEqual(@as(u32, 0), try battery.width(&test_context));
 }
+
+test "only a visible change asks for a redraw" {
+    var battery = Battery{};
+    const reading = Reading{ .present = true, .percent = 50, .state = .discharging };
+    try std.testing.expect(battery.take(reading));
+    try std.testing.expect(!battery.take(reading));
+    try std.testing.expect(battery.take(.{ .present = true, .percent = 49, .state = .discharging }));
+}
+
+// A context whose font is never touched, for modules decided before drawing.
+const test_context = PaintContext{ .font = undefined, .icons = null, .palette = &theme.Palette{}, .height = 30, .baseline = 20 };
 
 const font_face = @import("../../text/font_face.zig");
 

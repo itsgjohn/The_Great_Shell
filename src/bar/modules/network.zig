@@ -10,34 +10,52 @@ const IconSet = @import("../../draw/icon_set.zig").IconSet;
 const layout = @import("../layout.zig");
 const network_state = @import("../../network/network_state.zig");
 
+const PaintContext = @import("paint_context.zig").PaintContext;
+
 const Reading = network_state.Reading;
 
-/// Returns how wide the module is for `reading`; 0 hides it.
-pub fn width(icons: ?IconSet, reading: Reading) !u32 {
-    const set = icons orelse return 0;
-    return try set.width(reading.iconName());
-}
+/// The network module of one bar.
+pub const Network = struct {
+    reading: Reading = .{},
 
-/// Draws the icon with its left edge at `x`, centred on a bar `bar_height`
-/// high. No connection is drawn dimmed.
-pub fn draw(
-    canvas: Canvas,
-    x: i32,
-    bar_height: u32,
-    icons: ?IconSet,
-    reading: Reading,
-    palette: *const theme.Palette,
-) !void {
-    const set = icons orelse return;
-    const colour = if (reading.kind == .offline) palette.on_surface_variant else palette.on_surface;
-    const metrics = set.metrics();
-    const baseline = layout.centredBaseline(bar_height, metrics.ascent, metrics.descent);
-    try set.draw(canvas, x, baseline, reading.iconName(), colour);
-}
+    /// Keeps `reading` and returns true when it differs from the one shown.
+    pub fn take(self: *Network, reading: Reading) bool {
+        if (std.meta.eql(reading, self.reading)) return false;
+        self.reading = reading;
+        return true;
+    }
+
+    /// Returns how wide the module is; 0 without an icon font.
+    pub fn width(self: *const Network, context: *const PaintContext) !u32 {
+        const set = context.icons orelse return 0;
+        return try set.width(self.reading.iconName());
+    }
+
+    /// Draws the icon with its left edge at `x`, centred on the bar.
+    pub fn draw(self: *const Network, context: *const PaintContext, canvas: Canvas, x: i32) !void {
+        const set = context.icons orelse return;
+        const colour = if (self.reading.kind == .offline) context.palette.on_surface_variant else context.palette.on_surface;
+        const metrics = set.metrics();
+        const baseline = layout.centredBaseline(context.height, metrics.ascent, metrics.descent);
+        try set.draw(canvas, x, baseline, self.reading.iconName(), colour);
+    }
+};
 
 test "without an icon font the module takes no room" {
-    try std.testing.expectEqual(@as(u32, 0), try width(null, .{}));
+    const module = Network{};
+    try std.testing.expectEqual(@as(u32, 0), try module.width(&test_context));
 }
+
+test "only a different reading asks for a redraw" {
+    var module = Network{};
+    const other: Reading = .{ .kind = .wifi, .strength = 90 };
+    try std.testing.expect(!module.take(.{}));
+    try std.testing.expect(module.take(other));
+    try std.testing.expect(!module.take(other));
+}
+
+// A context whose font is never touched, for modules decided before drawing.
+const test_context = PaintContext{ .font = undefined, .icons = null, .palette = &theme.Palette{}, .height = 30, .baseline = 20 };
 
 const font_face = @import("../../text/font_face.zig");
 

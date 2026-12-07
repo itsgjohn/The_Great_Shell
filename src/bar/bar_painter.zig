@@ -9,15 +9,8 @@ const shapes = @import("../draw/shapes.zig");
 const schema = @import("../config/schema.zig");
 const Bar = @import("bar.zig").Bar;
 const layout = @import("layout.zig");
-const tags_module = @import("modules/tags.zig");
 const title_module = @import("modules/title.zig");
 const PaintContext = @import("modules/paint_context.zig").PaintContext;
-const tray_module = @import("modules/tray.zig");
-const battery_module = @import("modules/battery.zig");
-const network_module = @import("modules/network.zig");
-const bluetooth_module = @import("modules/bluetooth.zig");
-const audio_module = @import("modules/audio.zig");
-const music_module = @import("modules/music.zig");
 const controls_module = @import("modules/controls.zig");
 const area_content = @import("area_content.zig");
 const Item = area_content.Item;
@@ -59,38 +52,39 @@ fn measure(
 ) ![]const u8 {
     for (contents, &bar.areas, 0..) |*content, *area, index| {
         content.* = .{};
-        if (index == @backingInt(layout.Area.left)) content.add(.icon, try iconWidth(bar));
+        if (index == @backingInt(layout.Area.left)) content.add(null, try iconWidth(bar));
         for (area.slice()) |module| try addModule(bar, content, module);
     }
     const room = titleRoom(bar_width, contents);
-    const title_text = try title_module.fit(bar.font, bar.title.slice(), room, title_buffer);
+    const title_text = try title_module.fit(bar.font, bar.title.text.slice(), room, title_buffer);
     const title_width = if (title_text.len == 0) 0 else try bar.font.measure(title_text);
-    for (contents) |*content| content.setWidthOf(.title, title_width);
+    for (contents) |*content| content.setWidthOf(@as(Item, .title), title_width);
     return title_text;
 }
 
 // The title's width is set later, once the room for it is known.
 fn addModule(bar: *Bar, content: *AreaContent, module: schema.BarModule) !void {
-    const context = paintContext(bar);
-    switch (module) {
-        .tags => content.add(.tags, tags_module.width),
-        .title => content.add(.title, 0),
-        .clock => content.add(.clock, try bar.clock.width(&context)),
-        .tray => content.add(.tray, tray_module.width(bar.tray_entries.len)),
-        .battery => content.add(.battery, try battery_module.width(bar.icons, bar.font, bar.battery)),
-        .network => content.add(.network, try network_module.width(bar.icons, bar.network)),
-        .bluetooth => content.add(.bluetooth, try bluetooth_module.width(bar.icons, bar.bluetooth)),
-        .audio => content.add(.audio, try audio_module.width(bar.icons, bar.font, bar.audio)),
-        .music => content.add(.music, try music_module.width(bar.icons, bar.font, &bar.music)),
-        .controls => content.add(.controls, try controls_module.width(bar.icons, bar.font)),
-    }
+    const context = paintContext(bar, 0);
+    const width: u32 = switch (module) {
+        .tags => bar.tags.width(&context),
+        .title => 0,
+        .clock => try bar.clock.width(&context),
+        .tray => bar.tray.width(),
+        .battery => try bar.battery.width(&context),
+        .network => try bar.network.width(&context),
+        .bluetooth => try bar.bluetooth.width(&context),
+        .audio => try bar.audio.width(&context),
+        .music => try bar.music.width(&context),
+        .controls => try controls_module.width(&context),
+    };
+    content.add(module, width);
 }
 
 // In the center the title gets what the side pills and the center's other
 // items leave; elsewhere it may use its full width.
 fn titleRoom(bar_width: u32, contents: *const [layout.area_count]AreaContent) u32 {
     const center = &contents[@backingInt(layout.Area.center)];
-    if (!center.holds(.title)) return title_module.title_max_width;
+    if (!center.holds(@as(Item, .title))) return title_module.title_max_width;
     const room = layout.centerRoom(
         bar_width,
         contents[@backingInt(layout.Area.left)].widthSlice(),
@@ -119,7 +113,7 @@ fn paintArea(
         if (popout) |kind| paintHover(bar, canvas, pill, x, width, bar.hoverOf(kind, now_ms));
         try paintItem(bar, canvas, item, x, title_text, now_ms);
         if (popout) |kind| bar.popout_spans.set(kind, .{ .x = x, .width = width });
-        if (item == .controls) bar.controls_span = .{ .x = x, .width = width };
+        if (item == @as(Item, .controls)) bar.controls_span = .{ .x = x, .width = width };
     }
 }
 
@@ -138,32 +132,30 @@ fn paintHover(bar: *const Bar, canvas: Canvas, pill: shapes.Rect, x: i32, width:
 }
 
 fn paintItem(bar: *Bar, canvas: Canvas, item: Item, x: i32, title_text: []const u8, now_ms: i64) !void {
-    const context = paintContext(bar);
-    const baseline = context.baseline;
-    switch (item) {
-        .icon => try paintIcon(bar, canvas, x),
+    const module = item orelse return paintIcon(bar, canvas, x);
+    const context = paintContext(bar, now_ms);
+    switch (module) {
         .tags => {
-            tags_module.draw(canvas, x, &bar.tags, &bar.palette, bar.palette.surface_container, bar.tagSlideAt(now_ms));
+            bar.tags.draw(&context, canvas, x);
             bar.tags_x = x;
         },
-        .title => try title_module.draw(bar.font, canvas, x, baseline, title_text, &bar.palette),
+        .title => try bar.title.draw(&context, canvas, x, title_text),
         .clock => try bar.clock.draw(&context, canvas, x),
         .tray => {
-            try tray_module.draw(canvas, x, bar.tray_entries, bar.font, &bar.palette);
+            try bar.tray.draw(&context, canvas, x);
             bar.tray_x = x;
         },
-        .battery => try battery_module.draw(canvas, x, baseline, bar.height, bar.icons, bar.font, bar.battery, &bar.palette),
-        .network => try network_module.draw(canvas, x, bar.height, bar.icons, bar.network, &bar.palette),
-        .bluetooth => try bluetooth_module.draw(canvas, x, bar.height, bar.icons, bar.bluetooth, &bar.palette),
-        .audio => try audio_module.draw(canvas, x, baseline, bar.height, bar.icons, bar.font, bar.audio, &bar.palette),
-        .music => try music_module.draw(canvas, x, baseline, bar.height, bar.icons, bar.font, &bar.music, &bar.palette),
-        .controls => try controls_module.draw(canvas, x, baseline, bar.height, bar.icons, bar.font, &bar.palette),
-        .hidden => {},
+        .battery => try bar.battery.draw(&context, canvas, x),
+        .network => try bar.network.draw(&context, canvas, x),
+        .bluetooth => try bar.bluetooth.draw(&context, canvas, x),
+        .audio => try bar.audio.draw(&context, canvas, x),
+        .music => try bar.music.draw(&context, canvas, x),
+        .controls => try controls_module.draw(&context, canvas, x),
     }
 }
 
-// What the modules measure and draw with on this bar.
-fn paintContext(bar: *Bar) PaintContext {
+// What the modules measure and draw with on this bar at `now_ms`.
+fn paintContext(bar: *Bar, now_ms: i64) PaintContext {
     const metrics = bar.font.metrics();
     return .{
         .font = bar.font,
@@ -171,6 +163,7 @@ fn paintContext(bar: *Bar) PaintContext {
         .palette = &bar.palette,
         .height = bar.height,
         .baseline = layout.centredBaseline(bar.height, metrics.ascent, metrics.descent),
+        .now_ms = now_ms,
     };
 }
 
@@ -192,13 +185,13 @@ fn paintIcon(bar: *Bar, canvas: Canvas, x: i32) !void {
 
 // The popout an item opens, if any.
 fn popoutOf(item: Item) ?PopoutKind {
-    const module = item.module() orelse return null;
+    const module = item orelse return null;
     return PopoutKind.forModule(module);
 }
 
 test "the battery item opens the battery popout" {
     try std.testing.expectEqual(@as(?PopoutKind, .battery), popoutOf(.battery));
-    try std.testing.expectEqual(@as(?PopoutKind, null), popoutOf(.icon));
+    try std.testing.expectEqual(@as(?PopoutKind, null), popoutOf(null));
 }
 
 // A bar needs a compositor and fonts, so this only makes sure that the code

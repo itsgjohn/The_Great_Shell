@@ -18,4 +18,6 @@ pub const PaintContext = struct {
     height: u32,
     /// Where text sits so it looks centred in the bar.
     baseline: i32,
+    /// The time of this paint; animated modules (the tag mark) use it.
+    now_ms: i64 = 0,
 };

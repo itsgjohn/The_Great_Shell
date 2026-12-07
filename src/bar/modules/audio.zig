@@ -6,57 +6,74 @@
 const std = @import("std");
 const theme = @import("../../theme.zig");
 const Canvas = @import("../../draw/canvas.zig").Canvas;
-const Font = @import("../../text/font.zig").Font;
 const IconSet = @import("../../draw/icon_set.zig").IconSet;
 const layout = @import("../layout.zig");
 const audio_state = @import("../../audio/audio_state.zig");
+
+const PaintContext = @import("paint_context.zig").PaintContext;
 
 const Reading = audio_state.Reading;
 
 /// Space between the icon and the percent.
 pub const icon_gap: u32 = 4;
 
-/// Returns how wide the module is for `reading`; 0 hides it.
-pub fn width(icons: ?IconSet, font: *Font, reading: Reading) !u32 {
-    const icon_width = if (icons) |set| try set.width(reading.iconName()) else 0;
-    if (!reading.available) return icon_width;
-    var buffer: [audio_state.text_capacity]u8 = undefined;
-    const text_width = try font.measure(reading.percentText(&buffer));
-    if (icon_width == 0) return text_width;
-    return icon_width + icon_gap + text_width;
-}
+/// The audio module of one bar.
+pub const Audio = struct {
+    reading: Reading = .{},
 
-/// Draws the module with its left edge at `x`. The text stands on
-/// `text_baseline`; the icon is centred on a bar `bar_height` high.
-pub fn draw(
-    canvas: Canvas,
-    x: i32,
-    text_baseline: i32,
-    bar_height: u32,
-    icons: ?IconSet,
-    font: *Font,
-    reading: Reading,
-    palette: *const theme.Palette,
-) !void {
-    const quiet = !reading.available or reading.muted;
-    const colour = if (quiet) palette.on_surface_variant else palette.on_surface;
-    var text_x = x;
-    if (icons) |set| {
-        const metrics = set.metrics();
-        const baseline = layout.centredBaseline(bar_height, metrics.ascent, metrics.descent);
-        const name = reading.iconName();
-        try set.draw(canvas, x, baseline, name, colour);
-        text_x += @as(i32, @intCast(try set.width(name) + icon_gap));
+    /// Keeps `reading` and returns true when it differs from the one shown.
+    pub fn take(self: *Audio, reading: Reading) bool {
+        if (std.meta.eql(reading, self.reading)) return false;
+        self.reading = reading;
+        return true;
     }
-    if (!reading.available) return;
-    var buffer: [audio_state.text_capacity]u8 = undefined;
-    try font.draw(canvas, text_x, text_baseline, reading.percentText(&buffer), colour);
-}
+
+    /// Returns how wide the module is; 0 hides it.
+    pub fn width(self: *const Audio, context: *const PaintContext) !u32 {
+        const reading = self.reading;
+        const icon_width = if (context.icons) |set| try set.width(reading.iconName()) else 0;
+        if (!reading.available) return icon_width;
+        var buffer: [audio_state.text_capacity]u8 = undefined;
+        const text_width = try context.font.measure(reading.percentText(&buffer));
+        if (icon_width == 0) return text_width;
+        return icon_width + icon_gap + text_width;
+    }
+
+    /// Draws the module with its left edge at `x`.
+    pub fn draw(self: *const Audio, context: *const PaintContext, canvas: Canvas, x: i32) !void {
+        const reading = self.reading;
+        const quiet = !reading.available or reading.muted;
+        const colour = if (quiet) context.palette.on_surface_variant else context.palette.on_surface;
+        var text_x = x;
+        if (context.icons) |set| {
+            const metrics = set.metrics();
+            const baseline = layout.centredBaseline(context.height, metrics.ascent, metrics.descent);
+            const name = reading.iconName();
+            try set.draw(canvas, x, baseline, name, colour);
+            text_x += @as(i32, @intCast(try set.width(name) + icon_gap));
+        }
+        if (!reading.available) return;
+        var buffer: [audio_state.text_capacity]u8 = undefined;
+        try context.font.draw(canvas, text_x, context.baseline, reading.percentText(&buffer), colour);
+    }
+};
 
 test "without a sink or an icon font the module takes no room" {
     // Decided before any font is touched.
-    try std.testing.expectEqual(@as(u32, 0), try width(null, undefined, .{}));
+    const audio = Audio{};
+    try std.testing.expectEqual(@as(u32, 0), try audio.width(&test_context));
 }
+
+test "only a different reading asks for a redraw" {
+    var audio = Audio{};
+    const reading = Reading{ .available = true, .percent = 30 };
+    try std.testing.expect(audio.take(reading));
+    try std.testing.expect(!audio.take(reading));
+    try std.testing.expect(audio.take(.{ .available = true, .percent = 31 }));
+}
+
+// A context whose font is never touched, for modules decided before drawing.
+const test_context = PaintContext{ .font = undefined, .icons = null, .palette = &theme.Palette{}, .height = 30, .baseline = 20 };
 
 const font_face = @import("../../text/font_face.zig");
 

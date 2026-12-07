@@ -74,8 +74,8 @@ pub const TraySource = struct {
 
     /// Hands the bars the tray icons, or none when the tray is not running.
     pub fn show(self: *const TraySource, bars: *BarSet) void {
-        const tray = self.tray orelse return bars.showTray(&.{});
-        bars.showTray(tray.entries());
+        const tray = self.tray orelse return bars.update(.{ .tray = &.{} });
+        bars.update(.{ .tray = tray.entries() });
     }
 
     /// Sends a click or scroll on icon `index` to its item, if the tray runs.

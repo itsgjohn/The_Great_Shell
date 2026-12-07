@@ -6,38 +6,8 @@ const std = @import("std");
 const layout = @import("layout.zig");
 const BarModule = @import("../config/schema.zig").BarModule;
 
-/// What one slot of an area draws: a module, or the label icon.
-pub const Item = enum {
-    icon,
-    tags,
-    title,
-    clock,
-    tray,
-    audio,
-    battery,
-    network,
-    bluetooth,
-    music,
-    controls,
-    hidden,
-
-    /// The module the item draws, or null for the label icon.
-    pub fn module(self: Item) ?BarModule {
-        return switch (self) {
-            .icon, .hidden => null,
-            .tags => .tags,
-            .title => .title,
-            .clock => .clock,
-            .tray => .tray,
-            .audio => .audio,
-            .battery => .battery,
-            .network => .network,
-            .bluetooth => .bluetooth,
-            .music => .music,
-            .controls => .controls,
-        };
-    }
-};
+/// What one slot draws: a bar module, or null for the label icon.
+pub const Item = ?BarModule;
 
 /// The items of one area and their widths; width 0 means not shown.
 pub const AreaContent = struct {
@@ -72,10 +42,10 @@ pub const AreaContent = struct {
 
 test "area content tracks items and their widths" {
     var content = AreaContent{};
-    content.add(.tags, 10);
-    content.add(.title, 0);
-    content.setWidthOf(.title, 30);
-    try std.testing.expect(content.holds(.title));
-    try std.testing.expect(!content.holds(.clock));
+    content.add(BarModule.tags, 10);
+    content.add(BarModule.title, 0);
+    content.setWidthOf(BarModule.title, 30);
+    try std.testing.expect(content.holds(BarModule.title));
+    try std.testing.expect(!content.holds(BarModule.clock));
     try std.testing.expectEqualSlices(u32, &.{ 10, 30 }, content.widthSlice());
 }

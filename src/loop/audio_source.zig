@@ -139,7 +139,7 @@ pub const AudioSource = struct {
 
     /// Hands the bars the default sink's reading.
     pub fn show(self: *const AudioSource, bars: *BarSet) void {
-        bars.showAudio(self.reading);
+        bars.update(.{ .audio = self.reading });
     }
 };
 

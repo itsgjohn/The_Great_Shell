@@ -8,6 +8,11 @@ const Canvas = @import("../../draw/canvas.zig").Canvas;
 const shapes = @import("../../draw/shapes.zig");
 const mango_state = @import("../../mango/mango_state.zig");
 const Tag = mango_state.Tag;
+const Animator = @import("../../anim/animator.zig").Animator;
+const Tween = @import("../../anim/tween.zig").Tween;
+const easing = @import("../../anim/easing.zig");
+const durations = @import("../../anim/durations.zig");
+const PaintContext = @import("paint_context.zig").PaintContext;
 
 /// Number of tag slots shown.
 pub const slot_count = mango_state.max_tags;
@@ -15,6 +20,7 @@ pub const slot_count = mango_state.max_tags;
 pub const tag_pitch = 26;
 /// Width of the whole module.
 pub const width: u32 = slot_count * tag_pitch;
+const module_width = width;
 /// Height of every mark; half of it rounds the ends.
 pub const mark_height = 6;
 /// Mark widths by state.
@@ -25,6 +31,66 @@ pub const urgent_width = 12;
 /// How far an empty mark moves from the pill colour towards
 /// `on_surface_variant`: 68% of the way, out of 255.
 pub const empty_mix_amount = 173;
+
+/// The tags module of one bar: the tags of the bar's monitor and the
+/// active mark's slide between two of them.
+pub const Tags = struct {
+    slots: [slot_count]Tag = @splat(.{}),
+    /// The active mark's position in tag slots while it slides to another
+    /// tag; null when it rests (always, with animation off).
+    slide: ?Tween = null,
+
+    /// Keeps `slots` and returns true when they differ from the ones shown.
+    /// A changed active tag starts the mark sliding on `animator`.
+    pub fn take(self: *Tags, slots: [slot_count]Tag, animator: *Animator, now_ms: i64) bool {
+        if (std.meta.eql(slots, self.slots)) return false;
+        const was_active = activeSlot(&self.slots);
+        self.slots = slots;
+        self.startSlide(was_active, animator, now_ms);
+        return true;
+    }
+
+    // Starts the active mark sliding from the tag that was active, from
+    // where it is now when it is still on its way from an earlier switch.
+    fn startSlide(self: *Tags, was_active: ?u8, animator: *Animator, now_ms: i64) void {
+        const to = activeSlot(&self.slots) orelse return;
+        const from_slot = was_active orelse return;
+        if (from_slot == to) return;
+        const from = if (self.slide) |sliding| sliding.valueAt(now_ms) else @as(f32, @floatFromInt(from_slot));
+        self.slide = animator.start("tag", from, @floatFromInt(to), durations.tag_slide_ms, easing.standard, now_ms);
+    }
+
+    /// Where the sliding active mark is at `now_ms`, in tag slots; null when
+    /// it rests on the active tag.
+    pub fn slideAt(self: *const Tags, now_ms: i64) ?f32 {
+        const sliding = self.slide orelse return null;
+        return sliding.valueAt(now_ms);
+    }
+
+    /// True while the mark is still sliding at `now_ms`.
+    pub fn moving(self: *const Tags, now_ms: i64) bool {
+        const sliding = self.slide orelse return false;
+        return !sliding.done(now_ms);
+    }
+
+    /// Drops the finished slide once nothing moves any more.
+    pub fn settle(self: *Tags) void {
+        self.slide = null;
+    }
+
+    /// Returns how wide the module is.
+    pub fn width(self: *const Tags, context: *const PaintContext) u32 {
+        _ = self;
+        _ = context;
+        return module_width;
+    }
+
+    /// Draws the marks with the module's left edge at `x`.
+    pub fn draw(self: *const Tags, context: *const PaintContext, canvas: Canvas, x: i32) void {
+        const palette = context.palette;
+        drawMarks(canvas, x, &self.slots, palette, palette.surface_container, self.slideAt(context.now_ms));
+    }
+};
 
 /// Size and colour of one mark.
 pub const Mark = struct { width: u32, colour: theme.Rgb };
@@ -50,7 +116,7 @@ pub fn activeSlot(tags: *const [slot_count]Tag) ?u8 {
 /// `slide` is where the active mark is on its way between two slots (in
 /// slots, so 1.5 is halfway between slot 1 and 2), or null when it rests on
 /// the active tag.
-pub fn draw(canvas: Canvas, x: i32, tags: *const [slot_count]Tag, palette: *const theme.Palette, pill: theme.Rgb, slide: ?f32) void {
+pub fn drawMarks(canvas: Canvas, x: i32, tags: *const [slot_count]Tag, palette: *const theme.Palette, pill: theme.Rgb, slide: ?f32) void {
     const top: i32 = @intCast((canvas.height -| mark_height) / 2);
     for (tags, 0..) |shown, index| {
         var tag = shown;
@@ -117,7 +183,7 @@ test "the marks are drawn in the middle row" {
     const palette = theme.Palette{};
     var tags: [slot_count]Tag = @splat(.{});
     tags[1].active = true;
-    draw(canvas, 0, &tags, &palette, palette.surface_container, null);
+    drawMarks(canvas, 0, &tags, &palette, palette.surface_container, null);
     const middle_row = canvas_height / 2;
     const active_centre = tag_pitch + tag_pitch / 2;
     try testing.expectEqual(palette.on_surface.toXrgb(), pixels[middle_row * canvas_width + active_centre]);
@@ -139,10 +205,23 @@ test "a sliding mark is drawn between two slots and the active slot stays plain"
     const palette = theme.Palette{};
     var tags: [slot_count]Tag = @splat(.{});
     tags[3].active = true;
-    draw(canvas, 0, &tags, &palette, palette.surface_container, 1.5);
+    drawMarks(canvas, 0, &tags, &palette, palette.surface_container, 1.5);
     const middle_row = canvas_height / 2;
     const halfway_centre = tag_pitch * 2;
     try testing.expectEqual(palette.on_surface.toXrgb(), pixels[middle_row * canvas_width + halfway_centre]);
     const target_centre = 3 * tag_pitch + tag_pitch / 2;
     try testing.expect(pixels[middle_row * canvas_width + target_centre] != palette.on_surface.toXrgb());
+}
+
+test "a new active tag starts the mark sliding, and the same tags ask for nothing" {
+    var animator = Animator{ .settings = .{ .enabled = true }, .surface_name = "test" };
+    var tags = Tags{};
+    var slots: [slot_count]Tag = @splat(.{});
+    slots[0].active = true;
+    try testing.expect(tags.take(slots, &animator, 0));
+    try testing.expect(!tags.take(slots, &animator, 0));
+    slots[0].active = false;
+    slots[2].active = true;
+    try testing.expect(tags.take(slots, &animator, 0));
+    try testing.expectEqual(@as(?u8, 2), activeSlot(&tags.slots));
 }

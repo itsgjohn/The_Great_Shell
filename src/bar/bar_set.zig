@@ -196,34 +196,10 @@ pub const BarSet = struct {
         return null;
     }
 
-    /// Gives every bar the Mango state (null without Mango); bars whose
-    /// tags or title changed repaint on the next `redraw`.
-    pub fn showMango(self: *BarSet, state: ?*const MangoState) void {
-        for (self.bars.items) |*bar| bar.showMango(state);
-    }
-
     /// Hands `change` to every bar; bars whose module shows it differently
     /// repaint on the next `redraw`.
     pub fn update(self: *BarSet, change: bar_modules.Change) void {
         for (self.bars.items) |*bar| bar.update(change);
-    }
-
-    /// Gives every bar the tray icons (empty without a tray); bars that
-    /// show the tray repaint on the next `redraw`.
-    pub fn showTray(self: *BarSet, entries: []const TrayEntry) void {
-        for (self.bars.items) |*bar| bar.showTray(entries);
-    }
-
-    /// Gives every bar the battery reading; bars that show the battery
-    /// repaint on the next `redraw` when it changed.
-    pub fn showBattery(self: *BarSet, reading: battery_state.Reading) void {
-        for (self.bars.items) |*bar| bar.showBattery(reading);
-    }
-
-    /// Gives every bar the network reading; bars that show the network
-    /// repaint on the next `redraw` when it changed.
-    pub fn showNetwork(self: *BarSet, reading: network_state.Reading) void {
-        for (self.bars.items) |*bar| bar.showNetwork(reading);
     }
 
     /// Keeps the wifi details the network card shows. Only the card uses
@@ -237,23 +213,10 @@ pub const BarSet = struct {
         self.bluetooth_details = details;
     }
 
-    /// Gives every bar the bluetooth reading; bars that show bluetooth
-    /// repaint on the next `redraw` when it changed.
-    pub fn showBluetooth(self: *BarSet, reading: bluetooth_state.Reading) void {
-        for (self.bars.items) |*bar| bar.showBluetooth(reading);
-    }
-
-    /// Gives every bar the audio reading; bars that show audio repaint on
-    /// the next `redraw` when it changed.
-    pub fn showAudio(self: *BarSet, reading: audio_state.Reading) void {
-        for (self.bars.items) |*bar| bar.showAudio(reading);
-    }
-
-    /// Gives every bar the music reading and keeps the cover for the card;
-    /// bars that show music repaint on the next `redraw` when it changed.
-    pub fn showMusic(self: *BarSet, reading: music_state.Reading, cover: Cover) void {
+    /// Keeps the cover the music card shows; the bars take only the reading,
+    /// through `update`.
+    pub fn showMusicCover(self: *BarSet, cover: Cover) void {
         self.music_cover = cover;
-        for (self.bars.items) |*bar| bar.showMusic(reading);
     }
 
     /// Hands `shown` to the overlay `which`; the overlay set makes, changes

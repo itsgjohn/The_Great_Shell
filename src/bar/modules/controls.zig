@@ -4,11 +4,9 @@
 //! button never disappears.
 
 const std = @import("std");
-const theme = @import("../../theme.zig");
 const Canvas = @import("../../draw/canvas.zig").Canvas;
-const Font = @import("../../text/font.zig").Font;
-const IconSet = @import("../../draw/icon_set.zig").IconSet;
 const layout = @import("../layout.zig");
+const PaintContext = @import("paint_context.zig").PaintContext;
 
 /// The icon font ligature drawn on the bar.
 pub const icon_name = "tune";
@@ -16,25 +14,18 @@ pub const icon_name = "tune";
 pub const fallback_text = "Controls";
 
 /// Returns how wide the module is.
-pub fn width(icons: ?IconSet, font: *Font) !u32 {
-    const set = icons orelse return font.measure(fallback_text);
+pub fn width(context: *const PaintContext) !u32 {
+    const set = context.icons orelse return context.font.measure(fallback_text);
     return set.width(icon_name);
 }
 
-/// Draws the module with its left edge at `x`: the icon centred on a bar
-/// `bar_height` high, or the word on `text_baseline`.
-pub fn draw(
-    canvas: Canvas,
-    x: i32,
-    text_baseline: i32,
-    bar_height: u32,
-    icons: ?IconSet,
-    font: *Font,
-    palette: *const theme.Palette,
-) !void {
-    const set = icons orelse return font.draw(canvas, x, text_baseline, fallback_text, palette.on_surface);
+/// Draws the module with its left edge at `x`: the icon centred on the bar,
+/// or the word on the text baseline.
+pub fn draw(context: *const PaintContext, canvas: Canvas, x: i32) !void {
+    const palette = context.palette;
+    const set = context.icons orelse return context.font.draw(canvas, x, context.baseline, fallback_text, palette.on_surface);
     const metrics = set.metrics();
-    const baseline = layout.centredBaseline(bar_height, metrics.ascent, metrics.descent);
+    const baseline = layout.centredBaseline(context.height, metrics.ascent, metrics.descent);
     try set.draw(canvas, x, baseline, icon_name, palette.on_surface);
 }
 
