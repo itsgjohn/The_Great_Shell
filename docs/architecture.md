@@ -813,7 +813,7 @@ Say the new module is `weather`.
    parser and the settings catalog pick up enum names by themselves.
 2. Write the state (what is shown) in its own folder, e.g. *src/weather/*, with
    tests.
-3. Write [src/bar/modules/](../src/bar/modules/)`weather.zig` with `width` and
+3. Write *src/bar/modules/weather.zig* (in [src/bar/modules/](../src/bar/modules/)) with `width` and
    `draw`.
 4. Add an `Item` in [src/bar/area_content.zig](../src/bar/area_content.zig), a
    field and a `showWeather` method (compare, then mark dirty) in

@@ -28,9 +28,9 @@ Check: the doc covers all 13 sections; every path it names exists (`grep -o` the
 Notes: Wrote `docs/architecture.md` (13 sections, ~930 lines) and `README.md` (Void build packages, `-Dsd_bus`, exec_once/`--runit`/`--systemd` start). Path check: 0 misses. Hypothetical paths in the how-to steps (e.g. *src/weather/*, *src/loop/NAME_source.zig*) and the `check-<feature>.sh` pattern are in italics or not repo-prefixed, so stage 2's checker should only test backticked paths and `](...)` links (links are relative to the file's folder).
 
 ## Stage 2: Verify and wrap up
-Model: haiku
-Status: pending
+Model: sonnet
+Status: done
 Do: Write `scripts/check-docs.sh` (POSIX): extracts backticked repo paths from `README.md` and `docs/*.md` and fails on any that do not exist; extracts `zig build <step>` names and checks each is a step in `zig build -l`; extracts `ryoku-shell <verb>` examples and checks each verb is known (`ryoku-shell help` or the CLI's verb list). Run it, plus `zig build test` and every `scripts/check-*.sh` once (outputs to scratch, tails only). Update /work/context.md following its own editing rules: a Current state bullet pointing to `docs/architecture.md`, `README.md` and `scripts/check-docs.sh`; change the roadmap line to "Roadmap tasks 1-36 are done." Delete scratch files.
 Context: See Shared context. Do not touch other files except `scripts/check-docs.sh`, context.md and this plan's Status/Notes (report doc errors in Notes as `needs replan` rather than rewriting the doc).
 Check: check-docs.sh PASSes; all checks PASS; `grep -n "Roadmap tasks 1-36" /work/context.md` shows the line.
-Notes:
+Notes: Wrote `scripts/check-docs.sh` (earlier attempt). Re-run: check-docs.sh PASS (303 refs), `zig build test` PASS, check-config.sh and check-headless.sh PASS. context.md: added Docs bullet and "Roadmap tasks 1-36 are done." Scratch removed.

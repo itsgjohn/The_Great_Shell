@@ -411,7 +411,10 @@ Ryoku shell.
   CPU, 2.0 wakeups/min (clock tick and redraw). All `minimal` budgets are met.
   Details and method: `docs/lightness.md`; measure with
   `scripts/measure-lightness.sh`.
-- Roadmap tasks 1-35 are done. Next: task 36 (Architecture doc).
+- Docs: `docs/architecture.md` (guide to the code) and `README.md` (build, run,
+  test, configure). `scripts/check-docs.sh` checks that every path, link,
+  `zig build` step and `ryoku-shell` verb they mention exists (303 refs, PASS).
+- Roadmap tasks 1-36 are done.
 
 ## Container
 
