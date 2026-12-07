@@ -204,15 +204,17 @@ Some terms:
    the surface under the pointer. Keys are drained by the overlay set
    (`drainKeys`) and each one goes to the source of the keyboard overlay that
    holds the keyboard; the overlays that changed are then shown once.
-3. `bars.update()` repaints every surface marked as changed.
-4. `prepareRead` / `setPollFds` / `poll` / `readEvents`: this is libwayland's
+3. Sources leave their requests for other sources and the request router
+   delivers them (see "Requests between sources" below).
+4. `bars.update()` repaints every surface marked as changed.
+5. `prepareRead` / `setPollFds` / `poll` / `readEvents`: this is libwayland's
    safe way to read from the display fd while also waiting on other fds. The
    overlay set's one key-repeat timer is one of these fds, open only while a
    keyboard overlay holds the keyboard.
-5. Ready fds are processed: a stop signal ends the loop, the socket answers
+6. Ready fds are processed: a stop signal ends the loop, the socket answers
    one client, the watcher reloads the config, each source handles its own
    slots.
-6. After a reload, every source is synced to the new config and shows its
+7. After a reload, every source is synced to the new config and shows its
    state to the freshly built bars.
 
 ### Sources
@@ -233,8 +235,8 @@ shape:
 | `process(slots)` | Handle its ready slots; return true when the bars should be shown its state again. |
 | `show(bars)` | Hand its state to the bars and overlays. |
 
-A feature (launcher, power menu, control centre, overview, settings window,
-password prompt) has only `sync`, `close` and `show`, in files
+A feature (launcher, power menu, control centre, overview, settings window)
+has only `sync`, `close` and `show`, in files
 whose names end in "_feature". It declares no `slot_count`, and the table skips
 `setPollFds` and `process` for any member without one. The control centre is
 the one feature the loop also asks for a timeout (`uptimeTimeout`), because
@@ -267,6 +269,45 @@ Timeouts: a source that needs a deadline (a popout's hover delay, a
 notification's expiry) returns it from `setPollFds`; the loop uses the
 shortest one (`poll_slot.shorterTimeout`). Sources with a single deadline can
 use a timerfd instead ([src/loop/deadline_timer.zig](../src/loop/deadline_timer.zig)).
+
+### Requests between sources
+
+Sources never call each other. When one source needs another to act (the
+power menu asks for a lock, a screenshot asks the clipboard to copy and the
+notifications to announce it, the audio source asks the OSD to show a volume),
+it leaves a **request** instead. A request is plain data, defined as the
+`Request` union in [src/loop/request.zig](../src/loop/request.zig). It names
+what should happen, not who does it, so the sender holds no pointer to the
+receiver.
+
+- **The queue** is a fixed array of 32 requests inside the router
+  ([src/loop/request_router.zig](../src/loop/request_router.zig)). It never
+  allocates. A full queue drops the new request and logs once.
+- **Leaving requests:** a source that sends requests has an optional
+  `leaveRequests(router)` member (see the contract above). `Sources` calls it
+  for each source that has one, once per turn.
+- **Delivering them:** `routeRequests` in
+  [src/event_loop.zig](../src/event_loop.zig) runs `router.drain` with a
+  `RequestDelivery`
+  ([src/loop/request_delivery.zig](../src/loop/request_delivery.zig)). The
+  delivery is the only code that knows which source carries out which request.
+  It gives each request to the right source, and a request may leave new ones
+  for the next round.
+- **Rounds:** the drain repeats while requests produce requests, up to
+  `max_rounds` (8). Real chains are two or three links long, so hitting the
+  limit means two sources keep asking each other. The router then drops what
+  is left and logs once, so the shell does not hang.
+- **Showing:** the delivery records which sources changed and shows each one
+  once when the drain ends. A lock waits until then too, and the last lock
+  request wins.
+
+Because the delivery takes the bars only at the end, the routing tests in
+`request_delivery.zig` check what each request changes without any Wayland
+surfaces.
+
+The prompt source ([src/loop/prompt_source.zig](../src/loop/prompt_source.zig))
+owns the polkit agent and the keyring prompter itself, set up in its `init`,
+so the loop no longer passes them in on each call.
 
 ## 4. Config
 

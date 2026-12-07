@@ -424,10 +424,14 @@ Ryoku shell.
   listed in `src/test_modules.zig`, and `scripts/check-test-list.sh` (a step
   of `zig build test`) fails the build when one is missing.
 - Commands: `src/loop/commands.zig` parses, runs, shows and replies for every
-  feature command; launcher, power, controls, overview, settings and prompt are
-  `*_feature.zig` (no poll slots; `Sources` skips them). Shared reply lines are
+  feature command; launcher, power, controls, overview and settings are
+  `*_feature.zig` (no poll slots; `Sources` skips them). Prompt is a source
+  (`prompt_source.zig`), so it has poll slots. Shared reply lines are
   `ok_line` and `disabled_line` in `src/ipc/protocol.zig`.
-- Roadmap tasks 1-39 are done. Next: task 40.
+- Requests: sources leave `Request` values (`src/loop/request.zig`) in a
+  fixed queue (`request_router.zig`); `request_delivery.zig` carries them out
+  after each loop turn. Sources never call each other.
+- Roadmap tasks 1-40 are done. Next: task 41.
 
 ## Container
 
@@ -533,6 +537,7 @@ pages.
 
 ## Open items
 
+- `scripts/check-presets.sh` is flaky: 'minimal draws the same pixels as no config' sometimes fails in a full check run and passes alone (seen in tasks 37 and 40).
 - Presets: `ryoku` cannot yet express the islands bar, bar opacity, the logo,
   voice, weather, system, VPN, updates, keyboard and AI modules, or the upstream
   dock designs (listed in the file header).

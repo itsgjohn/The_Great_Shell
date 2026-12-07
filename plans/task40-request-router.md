@@ -39,8 +39,9 @@ Notes: Sources leave requests via optional `leaveRequests(router)` (audio, mango
 
 ## Stage 3: Docs and context
 Model: haiku
-Status: pending
+Status: done
 Do: Update `docs/architecture.md` section 3 (the router and requests) and context.md ("Next: task 41"). Run `zig fmt`, `shellcheck -x scripts/*.sh scripts/*/*.sh`, `zig build test`.
 Context: See Shared context. Touch only those docs and this plan's Status/Notes.
 Check: all exit 0; `scripts/check-docs.sh` PASS.
-Notes:
+Notes: `docs/architecture.md` section 3 gained "Requests between sources" and the loop turn lists the router step; prompt no longer listed as a feature. `context.md`: Next is task 41, requests line, prompt-as-source fix, and the check-presets open item.
+Checks: zig fmt exit 0, shellcheck exit 0, zig build exit 0, zig build test exit 0 (check-test-list PASS), check-docs PASS (315 refs, 0 MISS).
