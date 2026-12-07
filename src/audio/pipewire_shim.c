@@ -255,6 +255,24 @@ static const struct pw_core_events core_events = {
 	.error = on_core_error,
 };
 
+// client.conf loads modules a plain watcher never uses. module-rt is the
+// costly one: it starts its own "module-rt" thread to ask RTKit for realtime
+// priority, which a volume indicator does not need. The others are for
+// exporting nodes and devices or session-manager objects, which the shell
+// never does; skipping them keeps their libraries out of memory. Node and
+// metadata proxies only need protocol-native and module-metadata, which stay.
+// pw_context_new takes ownership of the returned properties.
+static struct pw_properties *context_properties(void)
+{
+	return pw_properties_new(
+		"module.rt", "false",
+		"module.client-node", "false",
+		"module.client-device", "false",
+		"module.adapter", "false",
+		"module.session-manager", "false",
+		NULL);
+}
+
 struct ryoku_audio *ryoku_audio_open(int *error_out)
 {
 	pw_init(NULL, NULL);
@@ -275,7 +293,7 @@ struct ryoku_audio *ryoku_audio_open(int *error_out)
 		goto failed;
 	// The loop runs on this thread only, from the shell's own poll.
 	pw_loop_enter(audio->loop);
-	audio->context = pw_context_new(audio->loop, NULL, 0);
+	audio->context = pw_context_new(audio->loop, context_properties(), 0);
 	if (audio->context == NULL)
 		goto failed;
 	audio->core = pw_context_connect(audio->context, NULL, 0);

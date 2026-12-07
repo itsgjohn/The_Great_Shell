@@ -37,11 +37,12 @@ Memory: minimal is binary 2.0 MiB, stack 1.3, heap 1.3, harfbuzz 0.65, freetype 
 
 ## Stage 2: Fix offenders
 Model: opus
-Status: pending
+Status: done
 Do: Using stage 1's Notes, fix what keeps `minimal` over budget and any unexplained `ryoku` wakeups or growth (e.g. lazily open fonts/icon fonts, free decode buffers, shrink fixed buffers sized for the full shell when the feature is off, stop timers that run while hidden, avoid poll timeouts). Each fix keeps behaviour identical and has a test where it is logic. Re-measure; if `minimal` still cannot meet a budget for a reason outside our code (e.g. libc/fontconfig baseline), explain it with numbers and propose an adjusted budget in Notes.
 Context: See Shared context and stage 1 Notes.
 Check: build + tests pass; all `scripts/check-*.sh` PASS; the script shows the improved numbers; no daemons left.
-Notes:
+Notes: The 2nd ryoku thread was libpipewire's "module-rt" (client.conf loads module-rt, which runs a thread to ask RTKit for realtime priority). `src/audio/pipewire_shim.c` now passes context properties `module.rt`, `module.client-node`, `module.client-device`, `module.adapter`, `module.session-manager` = false (only protocol-native and metadata are needed). `scripts/measure-lightness.sh` gained `MEASURE_THREADS=yes` (thread names to `<results>.threads`).
+Re-measured ReleaseSafe, 3 runs, 120 s: minimal unchanged (PSS 9.2 MiB, 1 thread, 0.000 %, 1.5 wakeups/min); ryoku PSS 14.4 -> 13.9 MiB, RSS 25.9 -> 25.0, fds 35 -> 31, threads 2 -> 1, 2.0 wakeups/min (clock tick), growth -70 KiB. All 28 check scripts PASS, zig build test PASS. No other offender found; main stack RSS (~1.4 MiB) is a possible later look, within budget.
 
 ## Stage 3: Results doc and context.md
 Model: haiku

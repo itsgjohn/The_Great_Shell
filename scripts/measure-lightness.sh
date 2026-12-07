@@ -9,7 +9,8 @@
 # With no preset, both are measured. Every run appends one raw line to the
 # results file; the table shows the median of each column per preset. Use
 # `-r` to split a long measurement over several commands, then `--table`.
-# MEASURE_MAPS=yes also writes the largest mappings to <results_file>.maps.
+# MEASURE_MAPS=yes also writes the largest mappings to <results_file>.maps;
+# MEASURE_THREADS=yes writes the daemon's thread names to <results_file>.threads.
 # Release build recommended: zig build -Doptimize=ReleaseSafe.
 set -eu
 
@@ -94,6 +95,9 @@ measure_session() {
 	if [ "${MEASURE_MAPS:-}" = yes ]; then
 		write_largest_mappings "$daemon_pid" "$MEASURE_OUT.maps"
 	fi
+	if [ "${MEASURE_THREADS:-}" = yes ]; then
+		cat "/proc/$daemon_pid"/task/*/comm >>"$MEASURE_OUT.threads"
+	fi
 	# preset pss_start pss_end rss_end ticks voluntary forced fds threads
 	echo "$MEASURE_PRESET $pss_start $pss_end $rss_end $ticks $voluntary $forced $(fd_count "$daemon_pid") $(status_field "$daemon_pid" Threads)" >>"$MEASURE_OUT"
 }
@@ -144,7 +148,7 @@ run_one() {
 	rig_limit=$((rig_wait + rig_limit_extra_seconds))
 	XDG_CONFIG_HOME=$run_dir XDG_CACHE_HOME=$run_dir/cache XDG_STATE_HOME=$run_dir/state \
 		CHECK_DIR=$run_dir/extra CHECK_LOG=$run_dir/daemon.log CHECK_BUS_PIDS=$work_dir/bus.pids \
-		MEASURE_MAPS=${MEASURE_MAPS:-} MEASURE_PRESET=$1 MEASURE_OUT=$2 MEASURE_SETTLE=$settle_seconds_arg MEASURE_WINDOW=$window_seconds_arg \
+		MEASURE_MAPS=${MEASURE_MAPS:-} MEASURE_THREADS=${MEASURE_THREADS:-} MEASURE_PRESET=$1 MEASURE_OUT=$2 MEASURE_SETTLE=$settle_seconds_arg MEASURE_WINDOW=$window_seconds_arg \
 		"$script_dir/headless-run.sh" -o "$run_dir/shot.ppm" -w "$rig_wait" -t "$rig_limit" \
 		-- "$0" --session >"$run_dir/rig.log" 2>&1 || {
 		echo "rig failed for $1" >&2
