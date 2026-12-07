@@ -23,11 +23,11 @@ Done means: the cross-links in `sources.zig` (`process` L196-205, `followPowerMe
 
 ## Stage 1: Router and queue
 Model: opus
-Status: pending
+Status: done
 Do: Add the request type and the router module with its queue, capacity and round limit. Tests: delivery order, a request that produces a request, full queue, round limit.
 Context: See Shared context.
 Check: build + tests pass.
-Notes:
+Notes: Added `src/loop/request.zig` (`Request` union: volume_changed, windows_changed, lock, show_power_menu, open_settings, control, controls_demand, copy_text, screenshot_saved; stage 2 may add/trim variants) and `src/loop/request_router.zig` (`RequestQueue`, `capacity` 32, `max_rounds` 8; `RequestRouter.drain(receiver)` calls `receiver.deliver(request, *RequestRouter)`, so routing tests need no bars). Both listed in `src/test_modules.zig`; 6 tests. Not yet wired into the loop.
 
 ## Stage 2: Move the cross-links
 Model: opus

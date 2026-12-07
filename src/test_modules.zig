@@ -215,6 +215,8 @@ test {
     _ = @import("loop/stop_signals.zig");
     _ = @import("loop/client_requests.zig");
     _ = @import("loop/commands.zig");
+    _ = @import("loop/request.zig");
+    _ = @import("loop/request_router.zig");
     _ = @import("loop/mango_source.zig");
     _ = @import("loop/clock_source.zig");
     _ = @import("loop/tray_source.zig");
