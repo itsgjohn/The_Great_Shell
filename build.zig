@@ -58,6 +58,10 @@ fn addRunStep(b: *std.Build, executable: *std.Build.Step.Compile) void {
 
 fn addTestStep(b: *std.Build, shell_module: *std.Build.Module, tool_modules: []const *std.Build.Module) void {
     const test_step = b.step("test", "Run the unit tests");
+    // Fails the build when a file with tests is missing from src/test_modules.zig.
+    const test_list_check = b.addSystemCommand(&.{"scripts/check-test-list.sh"});
+    test_list_check.has_side_effects = true;
+    test_step.dependOn(&test_list_check.step);
     const shell_tests = b.addTest(.{ .root_module = shell_module });
     test_step.dependOn(&addAlwaysRun(b, shell_tests).step);
     for (tool_modules) |module| {

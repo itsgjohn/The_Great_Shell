@@ -22,11 +22,11 @@ Done means: `scripts/check-test-list.sh` exists (POSIX, shellcheck clean) and ru
 
 ## Stage 1: Check script and build step
 Model: sonnet
-Status: pending
+Status: done
 Do: Write `scripts/check-test-list.sh`: find every `src/**/*.zig` containing `^test ` or `^test "`, compare with the `@import` paths in `src/test_modules.zig` and the exclusion list, print each missing file and exit 1 if any. Add it to `build.zig` as a system-command step that the `test` step depends on. Record the missing list in Notes.
 Context: See Shared context.
 Check: script exits 1 and lists the missing files; `shellcheck` clean; `zig build test` now fails because of it.
-Notes:
+Notes: Added scripts/check-test-list.sh (shellcheck clean, exclusions: test_modules.zig, main.zig, dbus/dbus.zig, keyring/secret_exchange.zig, which run as their own roots) and a system-command step in build.zig that `test` depends on. Script exits 1; `zig build test` fails on it. 45 missing (under src/): anim/glide.zig anim/hover_fade.zig bar/icon_policy.zig brightness/backlight.zig brightness/backlight_watcher.zig brightness/brightness_control.zig brightness/percent.zig config/schema/appearance.zig config/schema/bar.zig config/schema/common.zig config/schema/controls.zig config/schema/overlays.zig config/schema/screenshot.zig loop/osd_requests.zig loop/osd_source.zig loop/theme_source.zig network/path_buffer.zig network/wifi_state.zig osd/osd_commands.zig osd/osd_model.zig popout/bluetooth_popout.zig popout/network_popout.zig popout/widgets/icon_button.zig settings/settings_window_test.zig theme_file/colors_path.zig theme_file/colors_reader.zig theme_file/role_key.zig tray/host_test.zig wayland/buffer_pair.zig wayland/capture_ext.zig wayland/capture_pixels.zig wayland/capture_wlr.zig wayland/data_control.zig wayland/event_queue.zig wayland/foreign_toplevel.zig wayland/globals.zig wayland/idle_inhibitor.zig wayland/key_repeat.zig wayland/keyboard.zig wayland/lock_surface.zig wayland/pointer.zig wayland/screen_capture.zig wayland/session_lock.zig wayland/shm_buffer.zig wayland/xkb.zig
 
 ## Stage 2: List the missing files and fix their tests
 Model: opus
