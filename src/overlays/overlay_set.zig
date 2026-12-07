@@ -1,59 +1,46 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The on-demand overlay surfaces of the shell (notification popups, the
-//! volume display, the launcher, the power menu, the overview, the lock
-//! screen, the control centre, the dock and the settings window), one
-//! small field each. The bar set owns
-//! one of these so that a new overlay adds a field here, not to the bars.
-//! The popout card stays with the bars because it draws the bars' data.
+//! The overlay set: every overlay surface of the shell (notification
+//! popups, volume display, launcher, power menu, overview, lock screen,
+//! control centre, dock, wallpaper, settings window and the rest), one
+//! field each. It owns their lifetime: showing, the own icon font, redraw
+//! and letting the pointer go from a surface that went. Sources hand it a
+//! view through the bar set's `showOverlay`; a new overlay adds a field
+//! here, not to the bars. The popout card stays with the bars because it
+//! draws the bars' data.
 
 const std = @import("std");
-const schema = @import("../config/schema.zig");
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
 const FontLibrary = @import("../text/font_face.zig").FontLibrary;
 const icon_policy = @import("../bar/icon_policy.zig");
 const bar_icon_pixel_size = @import("../bar/bar.zig").icon_pixel_size;
 const IconSet = @import("../draw/icon_set.zig").IconSet;
-const Connection = @import("../wayland/connection.zig").Connection;
 const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
+const PointerState = @import("../bar/pointer_router.zig").PointerState;
+const Screen = @import("overlay_screen.zig").Screen;
 const popup_stack = @import("../notifications/popup_stack.zig");
 const osd_panel = @import("../osd/osd_panel.zig");
-const osd_model = @import("../osd/osd_model.zig");
 const launcher_panel = @import("../launcher/launcher_panel.zig");
-const LauncherView = @import("../launcher/launcher_painter.zig").View;
 const clipboard_panel = @import("../clipboard/clipboard_panel.zig");
-const ClipboardView = @import("../clipboard/picker.zig").View;
 const power_panel = @import("../power/power_panel.zig");
-const PowerView = @import("../power/power_painter.zig").View;
 const lock_panel = @import("../lock/lock_panel.zig");
 const prompt_panel = @import("../prompt/prompt_panel.zig");
-const PromptView = @import("../prompt/prompt_painter.zig").View;
 const overview_panel = @import("../overview/overview_panel.zig");
-const OverviewView = @import("../overview/overview_painter.zig").View;
 const controls_panel = @import("../controls/controls_panel.zig");
-const ControlsView = @import("../controls/sections/section_content.zig").View;
 const dock_panel = @import("../dock/dock_panel.zig");
 const desktop_clock_panel = @import("../desktop/desktop_clock_panel.zig");
 const wallpaper_panel = @import("../wallpaper/wallpaper_panel.zig");
 const screenshot_overlay = @import("../screenshot/screenshot_overlay.zig");
-const ScreenshotSession = @import("../screenshot/screenshot_session.zig").Session;
 const settings_panel = @import("../settings/settings_panel.zig");
-const SettingsView = @import("../settings/settings_window.zig").View;
-
-// `old` when it is no longer the surface now shown, else null.
-fn goneUnless(old: ?SurfaceId, now: ?SurfaceId) ?SurfaceId {
-    const was = old orelse return null;
-    const current = now orelse return was;
-    return if (current == was) null else was;
-}
 
 /// The field of `OverlaySet` that is not an overlay.
 const icon_font_field = "overlay_icons";
 
 /// The names of `Set`'s overlay fields, in field order. Every overlay
 /// type has the same members (`deinit`, `markDirty`, `frameCount`,
-/// `update` and `uses_own_icon_font`), so one `inline for` over these
-/// names reaches each overlay and a new overlay needs only its field.
+/// `update`, `show(screen, view)`, `isSurface` and `uses_own_icon_font`),
+/// so one `inline for` over these names reaches each overlay and a new
+/// overlay needs only its field.
 fn overlayNames(comptime Set: type) []const []const u8 {
     comptime {
         var names: []const []const u8 = &.{};
@@ -77,6 +64,16 @@ fn ownIconsNeeded(set: anytype) bool {
     return false;
 }
 
+// Hands `shown` to `overlay`. When the pointer was on one of its surfaces
+// and that surface is gone now, the pointer lets go: a destroyed surface
+// sends no leave event. Generic so a test can use a stand-in overlay.
+fn showReleasing(overlay: anytype, screen: Screen, pointer: *PointerState, shown: anytype) void {
+    const held = pointer.surface orelse return overlay.show(screen, shown);
+    const was_ours = overlay.isSurface(held);
+    overlay.show(screen, shown);
+    if (was_ours and !overlay.isSurface(held)) pointer.releaseFrom(held);
+}
+
 /// The overlays; each holds a surface only while it is shown.
 pub const OverlaySet = struct {
     /// What the overlays need to open their own icon font when the bars have none.
@@ -85,6 +82,17 @@ pub const OverlaySet = struct {
         bars_have_icons: bool,
         /// The configured icon font family.
         family: []const u8,
+    };
+
+    /// Names one overlay field, for `show`.
+    pub const Overlay = std.meta.FieldEnum(OverlaySet);
+
+    /// What the bar set lends the overlay set for one show.
+    pub const Lent = struct {
+        screen: Screen,
+        /// Lets go of a surface that the show destroyed.
+        pointer: *PointerState,
+        icons: IconContext,
     };
 
     const overlay_names = overlayNames(OverlaySet);
@@ -150,156 +158,19 @@ pub const OverlaySet = struct {
         }
     }
 
-    /// Shows the notification popups. Returns the id of the surface that was
-    /// destroyed in the process (so the caller can let go of the pointer),
-    /// or null when the surface stayed.
-    pub fn showNotifications(
-        self: *OverlaySet,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        font: *Font,
-        popups: popup_stack.Popups,
-        animation: schema.Animation,
-    ) ?SurfaceId {
-        const old = self.notifications.surfaceId() orelse {
-            self.notifications.show(allocator, connection, font, popups, animation);
-            return null;
-        };
-        self.notifications.show(allocator, connection, font, popups, animation);
-        return if (self.notifications.isSurface(old)) null else old;
-    }
-
-    /// Shows the volume or brightness panel, or hides it when null.
-    pub fn showOsd(
-        self: *OverlaySet,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        display: ?osd_model.Display,
-        position: schema.OsdPosition,
-        animation: schema.Animation,
-    ) void {
-        self.osd.show(allocator, connection, display, position, animation);
-    }
-
-    /// Shows the launcher's `view`, or hides it when null. Returns the id of
-    /// a destroyed surface, like `showNotifications`.
-    pub fn showLauncher(
-        self: *OverlaySet,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        view: ?LauncherView,
-        animation: schema.Animation,
-        icons: IconContext,
-    ) ?SurfaceId {
-        if (view != null) self.openIcons(allocator, icons);
-        const old = self.launcher.surfaceId();
-        self.launcher.show(allocator, connection, view, animation);
-        self.closeIconsWhenIdle();
-        const was = old orelse return null;
-        return if (self.launcher.isSurface(was)) null else was;
-    }
-
-    /// Shows the clipboard panel's `view`, or hides it when null. Returns the
-    /// id of a destroyed surface, like `showNotifications`.
-    pub fn showClipboard(
-        self: *OverlaySet,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        view: ?ClipboardView,
-        animation: schema.Animation,
-        icons: IconContext,
-    ) ?SurfaceId {
-        if (view != null) self.openIcons(allocator, icons);
-        const old = self.clipboard.surfaceId();
-        self.clipboard.show(allocator, connection, view, animation);
-        self.closeIconsWhenIdle();
-        const was = old orelse return null;
-        return if (self.clipboard.isSurface(was)) null else was;
-    }
-
-    /// Shows the power menu's `view`, or hides it when null. Returns the id
-    /// of a destroyed surface, like `showNotifications`.
-    pub fn showPower(
-        self: *OverlaySet,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        view: ?PowerView,
-        animation: schema.Animation,
-        icons: IconContext,
-    ) ?SurfaceId {
-        if (view != null) self.openIcons(allocator, icons);
-        const old = self.power.surfaceId();
-        self.power.show(allocator, connection, view, animation);
-        self.closeIconsWhenIdle();
-        const was = old orelse return null;
-        return if (self.power.isSurface(was)) null else was;
-    }
-
-    /// Shows the password prompt's `view`, or hides it when null. Returns
-    /// the id of a destroyed surface, like `showNotifications`.
-    pub fn showPrompt(
-        self: *OverlaySet,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        view: ?PromptView,
-        icons: IconContext,
-    ) ?SurfaceId {
-        if (view != null) self.openIcons(allocator, icons);
-        const old = self.prompt.surfaceId();
-        self.prompt.show(allocator, connection, view);
-        self.closeIconsWhenIdle();
-        const was = old orelse return null;
-        return if (self.prompt.isSurface(was)) null else was;
-    }
-
-    /// Shows the control centre's `view`, or hides it when null. Returns the
-    /// id of a destroyed surface, like `showNotifications`; the backdrop's
-    /// id is enough, as the pointer is let go from either.
-    pub fn showControls(
-        self: *OverlaySet,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        view: ?ControlsView,
-        animation: schema.Animation,
-        icons: IconContext,
-    ) [2]?SurfaceId {
-        if (view != null) self.openIcons(allocator, icons);
-        const old_panel = self.controls.surfaceId();
-        const old_backdrop = self.controls.backdropId();
-        self.controls.show(allocator, connection, view, animation);
-        self.closeIconsWhenIdle();
-        return .{ goneUnless(old_panel, self.controls.surfaceId()), goneUnless(old_backdrop, self.controls.backdropId()) };
-    }
-
-    /// Shows the overview's `view` on the output named `monitor`, or hides
-    /// it when null. Returns the id of a destroyed surface, like
-    /// `showNotifications`.
-    pub fn showOverview(
-        self: *OverlaySet,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        view: ?OverviewView,
-        monitor: []const u8,
-        animation: schema.Animation,
-    ) ?SurfaceId {
-        const old = self.overview.surfaceId();
-        self.overview.show(allocator, connection, view, monitor, animation);
-        const was = old orelse return null;
-        return if (self.overview.isSurface(was)) null else was;
-    }
-
-    /// Shows the settings window's `view`, or hides it when null. Returns
-    /// the id of a destroyed surface, like `showNotifications`.
-    pub fn showSettings(self: *OverlaySet, allocator: std.mem.Allocator, connection: *const Connection, view: ?SettingsView) ?SurfaceId {
-        const old = self.settings.surfaceId();
-        self.settings.show(allocator, connection, view);
-        return goneUnless(old, self.settings.surfaceId());
-    }
-
-    /// Shows the open screenshot `session`, or hides the overlay when null.
-    /// The session must outlive the show; hide before freeing it.
-    pub fn showScreenshot(self: *OverlaySet, allocator: std.mem.Allocator, connection: *const Connection, session: ?*const ScreenshotSession) void {
-        self.screenshot.show(allocator, connection, session);
+    /// Hands `shown`, the one value the overlay's own `show` takes (mostly
+    /// its view, null to hide), to the overlay `which`; only the overlay set
+    /// makes, changes or removes overlay surfaces. An overlay that draws
+    /// from the set's own icon font gets it opened first, and it closes once
+    /// no such overlay is shown. `which` cannot be `overlay_icons`.
+    pub fn show(self: *OverlaySet, comptime which: Overlay, lent: Lent, shown: anytype) void {
+        const name = @tagName(which);
+        const uses_icons = @FieldType(OverlaySet, name).uses_own_icon_font;
+        if (comptime uses_icons) {
+            if (shown != null) self.openIcons(lent.screen.allocator, lent.icons);
+        }
+        showReleasing(&@field(self, name), lent.screen, lent.pointer, shown);
+        if (comptime uses_icons) self.closeIconsWhenIdle();
     }
 
     // Opens the overlays' own icon font unless the bars have one or it is
@@ -335,15 +206,6 @@ test "a new set shows nothing and has drawn no frames" {
     try std.testing.expect(set.overlay_icons == null);
     try std.testing.expect(set.controls.surfaceId() == null);
     try std.testing.expect(set.settings.surfaceId() == null);
-}
-
-test "a surface counts as gone only when it changed or went" {
-    const first: SurfaceId = @fromBackingInt(@intCast(1));
-    const second: SurfaceId = @fromBackingInt(@intCast(2));
-    try std.testing.expectEqual(@as(?SurfaceId, null), goneUnless(null, first));
-    try std.testing.expectEqual(@as(?SurfaceId, null), goneUnless(first, first));
-    try std.testing.expectEqual(@as(?SurfaceId, first), goneUnless(first, second));
-    try std.testing.expectEqual(@as(?SurfaceId, first), goneUnless(first, null));
 }
 
 // A stand-in overlay for the icon-font tests: shown or not, no Wayland.
@@ -410,4 +272,54 @@ test "markDirty reaches every overlay" {
 test "the set has fourteen overlays and the icon font is not one" {
     try std.testing.expectEqual(@as(usize, 14), OverlaySet.overlay_names.len);
     for (OverlaySet.overlay_names) |name| try std.testing.expect(!std.mem.eql(u8, name, icon_font_field));
+}
+
+// A stand-in overlay for the pointer tests: one surface while shown.
+const FakeSurfaceOverlay = struct {
+    const own_surface: SurfaceId = @fromBackingInt(@intCast(7));
+    shown: bool = false,
+
+    pub fn show(self: *FakeSurfaceOverlay, screen: Screen, view: ?bool) void {
+        _ = screen;
+        self.shown = view != null;
+    }
+
+    pub fn isSurface(self: *const FakeSurfaceOverlay, surface: SurfaceId) bool {
+        return self.shown and surface == own_surface;
+    }
+};
+
+// The fake overlays never touch Wayland or fonts, so those stay undefined.
+const test_screen: Screen = .{
+    .allocator = std.testing.allocator,
+    .io = std.testing.io,
+    .connection = undefined,
+    .font = undefined,
+    .library = undefined,
+    .animation = .{},
+};
+
+test "a surface that disappears releases the pointer" {
+    var overlay: FakeSurfaceOverlay = .{ .shown = true };
+    var pointer: PointerState = .{ .surface = FakeSurfaceOverlay.own_surface };
+    showReleasing(&overlay, test_screen, &pointer, @as(?bool, true));
+    try std.testing.expectEqual(@as(?SurfaceId, FakeSurfaceOverlay.own_surface), pointer.surface);
+    showReleasing(&overlay, test_screen, &pointer, @as(?bool, null));
+    try std.testing.expectEqual(@as(?SurfaceId, null), pointer.surface);
+}
+
+test "hiding an overlay keeps the pointer on another surface" {
+    const other_surface: SurfaceId = @fromBackingInt(@intCast(8));
+    var overlay: FakeSurfaceOverlay = .{ .shown = true };
+    var pointer: PointerState = .{ .surface = other_surface };
+    showReleasing(&overlay, test_screen, &pointer, @as(?bool, null));
+    try std.testing.expectEqual(@as(?SurfaceId, other_surface), pointer.surface);
+}
+
+test "every overlay can be shown and knows its surfaces" {
+    inline for (OverlaySet.overlay_names) |name| {
+        const Overlay = @FieldType(OverlaySet, name);
+        try std.testing.expect(@hasDecl(Overlay, "show"));
+        try std.testing.expect(@hasDecl(Overlay, "isSurface"));
+    }
 }

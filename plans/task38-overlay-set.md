@@ -37,11 +37,12 @@ Evidence: 1236/1236 tests, all 27 check scripts PASS; ryoku shots `/work/.scratc
 
 ## Stage 2: One path from view to screen
 Model: opus
-Status: pending
+Status: done
 Do: Sources hand a view to the overlay set; it alone creates/destroys surfaces, opens icon fonts, releases the pointer and redraws. Delete `overlay_shows.zig` and the five `showX` copies; remove every `bars.overlays.<panel>`, `bars.connection`, `bars.allocator` use from `src/loop/`. Add a test: a surface that disappears releases the pointer.
 Context: See Shared context and stage 1 Notes.
 Check: as stage 1, plus `grep -rn "bars\.overlays\.\|bars\.connection\|bars\.allocator" src/loop` prints nothing.
-Notes:
+Notes: One generic `OverlaySet.show(which, lent, view)` replaces the showX copies and `overlay_shows.zig` (deleted): it opens/closes the own icon font and `showReleasing` lets the pointer go from a surface that went (via each panel's `isSurface`). All 14 panels now take `show(screen, view)` with the new `src/overlays/overlay_screen.zig` `Screen` (allocator, io, connection, font, library, animation); osd gets `View{display, position}`, overview `OnMonitor{view, monitor}`, dock lost `Gone`, lock `begin(screen)`. Sources call `bars.showOverlay(.name, view)`; `BarSet` gained `io`, `beginLock`, `stageWallpaper`, `hasOutput` and a read-only `overlay(.name)` (screenshot hit lookup until stage 3). Tests: pointer released when the surface goes / kept on another surface; every overlay has `show` and `isSurface`. overlay_set.zig 413 -> 325 lines.
+Evidence: 1237/1237 tests; all 27 check scripts PASS; src/loop grep empty; ryoku shots `/work/.scratch/before.ppm` / `after.ppm` differ only in the bar clock and desktop clock regions (1400 pixels, time changed), deleted.
 
 ## Stage 3: Keyboard and pointer in the overlay set
 Model: opus

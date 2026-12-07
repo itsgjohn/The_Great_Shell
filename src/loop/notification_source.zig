@@ -8,7 +8,7 @@ const std = @import("std");
 const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
-const overlay_shows = @import("../overlays/overlay_shows.zig");
+const Popups = @import("../notifications/popup_stack.zig").Popups;
 const Server = @import("../notifications/server.zig").Server;
 const popup_view = @import("../notifications/popup_view.zig");
 const IconFinder = @import("../notifications/popup_icon.zig").IconFinder;
@@ -147,7 +147,7 @@ pub const NotificationSource = struct {
 
     /// Hands the popups to the bars' popup surface.
     pub fn show(self: *const NotificationSource, bars: *BarSet) void {
-        overlay_shows.showNotifications(bars, .{ .corner = self.corner, .cards = self.cards.cards.items });
+        bars.showOverlay(.notifications, Popups{ .corner = self.corner, .cards = self.cards.cards.items });
     }
 
     /// Copies the newest history entries and Do Not Disturb into the control

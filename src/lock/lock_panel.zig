@@ -6,6 +6,8 @@
 //! locked, `deinit` lets go without unlocking: the screen stays locked.
 
 const std = @import("std");
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
+const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
 const IconSet = @import("../draw/icon_set.zig").IconSet;
@@ -77,27 +79,21 @@ pub const Panel = struct {
     /// Asks the compositor to lock and makes the surfaces and keyboard. No
     /// other surface may hold the keyboard. The answer arrives later through
     /// `takeEvent`.
-    pub fn begin(
-        self: *Panel,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        library: FontLibrary,
-        animation: schema.Animation,
-    ) !void {
+    pub fn begin(self: *Panel, screen: Screen) !void {
         if (self.session != null) return;
-        self.allocator = allocator;
-        self.connection = connection;
-        self.session = try SessionLock.create(allocator, connection);
-        self.animator.settings = animation;
+        self.allocator = screen.allocator;
+        self.connection = screen.connection;
+        self.session = try SessionLock.create(screen.allocator, screen.connection);
+        self.animator.settings = screen.animation;
         self.appear = self.animator.start("lock in", 0, 1, durations.lock_in_ms, easing.standard, monotonic.nowMs());
-        self.time_font = Font.open(allocator, library, font_defaults.ui_font_family, time_pixel_size) catch |err| blk: {
+        self.time_font = Font.open(screen.allocator, screen.library, font_defaults.ui_font_family, time_pixel_size) catch |err| blk: {
             std.log.warn("lock: no large font for the time: {s}", .{@errorName(err)});
             break :blk null;
         };
         // From here on the lock is asked for, so a missing surface or
         // keyboard is only logged: the lock must go on (and can be undone).
         self.followOutputs();
-        self.keyboard = Keyboard.create(allocator, connection) catch |err| blk: {
+        self.keyboard = Keyboard.create(screen.allocator, screen.connection) catch |err| blk: {
             std.log.warn("lock: no keyboard: {s}", .{@errorName(err)});
             break :blk null;
         };
@@ -120,11 +116,21 @@ pub const Panel = struct {
 
     /// Shows `view` on every surface. Null ends the lock: the lock screen's
     /// state only becomes unlocked after a correct password (or when the
-    /// compositor already ended the lock, which tore this down).
-    pub fn show(self: *Panel, view: ?View) void {
+    /// compositor already ended the lock, which tore this down). The
+    /// surfaces come from `begin`, so `screen` is not needed here.
+    pub fn show(self: *Panel, screen: Screen, view: ?View) void {
+        _ = screen;
         const shown = view orelse return self.unlock();
         self.view = shown;
         self.dirty = true;
+    }
+
+    /// True when `surface` is one of the lock's.
+    pub fn isSurface(self: *const Panel, surface: SurfaceId) bool {
+        for (self.surfaces.items) |output_surface| {
+            if (output_surface.surface.id() == surface) return true;
+        }
+        return false;
     }
 
     fn unlock(self: *Panel) void {

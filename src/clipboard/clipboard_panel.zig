@@ -6,6 +6,7 @@
 //! panel's surface (`launcher/launcher_panel.zig`), with its own rows.
 
 const std = @import("std");
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
 const schema = @import("../config/schema.zig");
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
@@ -73,19 +74,13 @@ pub const Panel = struct {
     /// Shows `view`, or hides the panel when it is null. The surface and
     /// keyboard are made on the first show. A failure is logged; the
     /// panel then stays off screen until the next change.
-    pub fn show(
-        self: *Panel,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        view: ?View,
-        animation: schema.Animation,
-    ) void {
-        self.allocator = allocator;
-        self.animator.settings = animation;
+    pub fn show(self: *Panel, screen: Screen, view: ?View) void {
+        self.allocator = screen.allocator;
+        self.animator.settings = screen.animation;
         self.view = view;
         if (view == null) return self.closeSurface();
         self.dirty = true;
-        self.openSurface(connection) catch |err| {
+        self.openSurface(screen.connection) catch |err| {
             std.log.warn("clipboard: cannot open the panel: {s}", .{@errorName(err)});
         };
     }

@@ -35,7 +35,6 @@ pub const LockSource = struct {
     const clock_slot = 1;
 
     settings: schema.Lock = .{},
-    animation: schema.Animation = .{},
     /// Ticks on every whole minute while locked; null otherwise.
     clock: ?ClockTimer = null,
     state: lock_state.State = .{},
@@ -50,7 +49,6 @@ pub const LockSource = struct {
     /// Follows the `[lock]` settings. Never unlocks.
     pub fn sync(self: *LockSource, config: *const schema.Config) void {
         self.settings = config.lock;
-        self.animation = config.animation;
     }
 
     /// Stops a running check, for shutdown. The screen stays as it is.
@@ -136,8 +134,7 @@ pub const LockSource = struct {
     /// Hands the panel what the lock screen shows; nothing once unlocked,
     /// which ends the lock.
     pub fn show(self: *const LockSource, bars: *BarSet) void {
-        if (!self.state.isActive() and !bars.overlays.lock.isActive()) return;
-        bars.overlays.lock.show(self.view());
+        bars.showOverlay(.lock, self.view());
     }
 
     fn view(self: *const LockSource) ?lock_panel.View {
@@ -160,7 +157,7 @@ pub const LockSource = struct {
             std.log.err("lock: cannot check passwords: {s}", .{@errorName(err)});
             return cannot_lock_reply;
         };
-        bars.overlays.lock.begin(bars.allocator, bars.connection, bars.library, self.animation) catch |err| {
+        bars.beginLock() catch |err| {
             std.log.err("lock: cannot lock: {s}", .{@errorName(err)});
             return cannot_lock_reply;
         };

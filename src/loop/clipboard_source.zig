@@ -9,7 +9,6 @@ const linux = std.os.linux;
 const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
-const overlay_shows = @import("../overlays/overlay_shows.zig");
 const Connection = @import("../wayland/connection.zig").Connection;
 const DataControl = @import("../wayland/data_control.zig").DataControl;
 const poll_slot = @import("poll_slot.zig");
@@ -146,7 +145,7 @@ pub const ClipboardSource = struct {
 
     /// Hands the panel what the history shows (nothing while closed).
     pub fn show(self: *const ClipboardSource, bars: *BarSet) void {
-        overlay_shows.showClipboard(bars, self.picker.view());
+        bars.showOverlay(.clipboard, self.picker.view());
     }
 
     /// The compositor closed the panel's surface: mark it closed and hand

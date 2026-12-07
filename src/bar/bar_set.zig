@@ -28,6 +28,8 @@ const popout_surface = @import("../popout/popout_surface.zig");
 const PopoutSurface = popout_surface.PopoutSurface;
 const popout_control = @import("../popout/popout_control.zig");
 const OverlaySet = @import("../overlays/overlay_set.zig").OverlaySet;
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
+const decode = @import("../image/decode.zig");
 
 /// What a pointer event asks the shell to do; see `pointer_router.zig`.
 pub const PointerResult = pointer_router.PointerResult;
@@ -36,6 +38,8 @@ pub const PointerAction = pointer_router.PointerAction;
 /// All bars now on screen. Empty when the config turns the bar off.
 pub const BarSet = struct {
     allocator: std.mem.Allocator,
+    /// For the overlays that read files (the wallpaper).
+    io: std.Io,
     connection: *const Connection,
     /// Shared by all bars; the caller owns it.
     font: *Font,
@@ -54,7 +58,7 @@ pub const BarSet = struct {
     pointer: pointer_router.PointerState = .{},
     /// The open popout card; null while none is open.
     popout: ?PopoutSurface = null,
-    /// The notification popups, volume display, launcher and power menu.
+    /// Every overlay; sources reach it through `showOverlay`.
     overlays: OverlaySet = .{},
     /// The wifi details for the network card; they are not drawn on a bar.
     wifi: wifi_state.Details = .{},
@@ -72,8 +76,8 @@ pub const BarSet = struct {
 
     /// Makes an empty set. Call `rebuild` to show the bars, and `deinit` before
     /// closing `connection`, `font` and `library`.
-    pub fn init(allocator: std.mem.Allocator, connection: *const Connection, font: *Font, library: FontLibrary) BarSet {
-        return .{ .allocator = allocator, .connection = connection, .font = font, .library = library };
+    pub fn init(allocator: std.mem.Allocator, io: std.Io, connection: *const Connection, font: *Font, library: FontLibrary) BarSet {
+        return .{ .allocator = allocator, .io = io, .connection = connection, .font = font, .library = library };
     }
 
     /// Removes every bar from the screen and frees the set.
@@ -251,6 +255,60 @@ pub const BarSet = struct {
         for (self.bars.items) |*bar| bar.showMusic(reading);
     }
 
+    /// Hands `shown` to the overlay `which`; the overlay set makes, changes
+    /// or removes its surfaces. See `OverlaySet.show`.
+    pub fn showOverlay(self: *BarSet, comptime which: OverlaySet.Overlay, shown: anytype) void {
+        self.overlays.show(which, self.lentToOverlays(), shown);
+    }
+
+    /// The overlay `which`, to read from; every change goes through
+    /// `showOverlay` or the calls below.
+    pub fn overlay(self: *const BarSet, comptime which: OverlaySet.Overlay) *const @FieldType(OverlaySet, @tagName(which)) {
+        return &@field(self.overlays, @tagName(which));
+    }
+
+    /// Asks the compositor to lock and makes the lock surfaces; see
+    /// `lock_panel.Panel.begin`.
+    pub fn beginLock(self: *BarSet) !void {
+        try self.overlays.lock.begin(self.overlayScreen());
+    }
+
+    /// Hands the wallpaper `image`, the decoded file at `path`, so the next
+    /// show need not decode it again. `image` must come from this set's
+    /// allocator; the wallpaper owns it from here.
+    pub fn stageWallpaper(self: *BarSet, path: []const u8, image: decode.Image) void {
+        self.overlays.wallpaper.stage(path, image);
+    }
+
+    /// True when some output is named `name`.
+    pub fn hasOutput(self: *const BarSet, name: []const u8) bool {
+        for (0..self.connection.outputCount()) |index| {
+            const known = self.connection.outputName(index) orelse continue;
+            if (std.mem.eql(u8, known, name)) return true;
+        }
+        return false;
+    }
+
+    fn overlayScreen(self: *const BarSet) Screen {
+        return .{
+            .allocator = self.allocator,
+            .io = self.io,
+            .connection = self.connection,
+            .font = self.font,
+            .library = self.library,
+            .animation = self.animation,
+        };
+    }
+
+    // Without the bars' icon font the overlays open their own.
+    fn lentToOverlays(self: *BarSet) OverlaySet.Lent {
+        return .{
+            .screen = self.overlayScreen(),
+            .pointer = &self.pointer,
+            .icons = .{ .library = self.library, .bars_have_icons = self.icons != null, .family = self.icon_font.slice() },
+        };
+    }
+
     /// Follows the pointer and returns what its event asks for.
     pub fn handlePointer(self: *BarSet, event: pointer.PointerEvent) PointerResult {
         return pointer_router.handle(self, event);
@@ -300,14 +358,14 @@ fn destroyAll(bars: []Bar) void {
 }
 
 test "a set without bars is not gone" {
-    var set: BarSet = .{ .allocator = std.testing.allocator, .connection = undefined, .font = undefined, .library = undefined };
+    var set: BarSet = .{ .allocator = std.testing.allocator, .io = std.testing.io, .connection = undefined, .font = undefined, .library = undefined };
     defer set.deinit();
     try std.testing.expect(!set.allGone());
     try std.testing.expectEqual(@as(usize, 0), set.count());
 }
 
 test "a disabled bar creates nothing" {
-    var set: BarSet = .{ .allocator = std.testing.allocator, .connection = undefined, .font = undefined, .library = undefined };
+    var set: BarSet = .{ .allocator = std.testing.allocator, .io = std.testing.io, .connection = undefined, .font = undefined, .library = undefined };
     defer set.deinit();
     const config = schema.Config{ .bar = .{ .enabled = false } };
     try set.rebuild(&config);

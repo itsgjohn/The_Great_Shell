@@ -6,6 +6,8 @@
 //! the palette changes and when the config changes.
 
 const std = @import("std");
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
+const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
 const schema = @import("../config/schema.zig");
 const theme = @import("../theme.zig");
 const Connection = @import("../wayland/connection.zig").Connection;
@@ -110,22 +112,30 @@ pub const Panel = struct {
     /// placement remakes the surfaces; anything else just redraws. Call it
     /// on every tick too, as it marks the clock for a redraw. Failures are
     /// logged; the clock then stays off until the next call.
-    pub fn show(self: *Panel, allocator: std.mem.Allocator, connection: *const Connection, library: FontLibrary, wanted: ?schema.DesktopClock) void {
-        self.allocator = allocator;
+    pub fn show(self: *Panel, screen: Screen, wanted: ?schema.DesktopClock) void {
+        self.allocator = screen.allocator;
         const settings = wanted orelse return self.hide();
         if (!settings.enabled) return self.hide();
         const previous = self.settings;
         self.settings = settings;
         const placed_before = if (previous) |before| samePlacement(before, settings) else false;
         if (!placed_before) self.closeSurfaces();
-        self.openFonts(library, settings) catch |err| {
+        self.openFonts(screen.library, settings) catch |err| {
             std.log.warn("desktop_clock: cannot open a font: {s}", .{@errorName(err)});
             return;
         };
         self.dirty = true;
         const face_changed = if (previous) |before| before.face != settings.face else true;
-        if (self.surfaces.items.len == 0) self.openSurfaces(connection, settings);
+        if (self.surfaces.items.len == 0) self.openSurfaces(screen.connection, settings);
         if (!placed_before or face_changed) logShown(settings.face, self.surfaces.items.len);
+    }
+
+    /// True when `surface` is one of the desktop clock's.
+    pub fn isSurface(self: *const Panel, surface: SurfaceId) bool {
+        for (self.surfaces.items) |open| {
+            if (open.surface.id() == surface) return true;
+        }
+        return false;
     }
 
     /// Draws the surfaces that need it with `palette`'s colours.

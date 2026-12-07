@@ -50,7 +50,7 @@ pub const ClockSource = struct {
     /// Hands the bars the current time, when a clock is shown, and has the
     /// desktop clock follow its settings and redraw.
     pub fn show(self: *const ClockSource, bars: *BarSet) void {
-        bars.overlays.desktop_clock.show(bars.allocator, bars.connection, bars.library, self.desktop);
+        bars.showOverlay(.desktop_clock, self.desktop);
         var buffer: [local_time.buffer_capacity]u8 = undefined;
         const text = self.feed.text(&buffer) orelse return;
         bars.showClock(text);

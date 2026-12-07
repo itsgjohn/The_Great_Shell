@@ -227,7 +227,7 @@ fn showBars(
     store: *ConfigStore,
     environment: event_loop.Environment,
 ) !void {
-    var bars = BarSet.init(allocator, connection, text.font, text.library);
+    var bars = BarSet.init(allocator, io, connection, text.font, text.library);
     defer bars.deinit();
     try bars.rebuild(&store.config);
     std.log.info("bar: shown on {d} output(s)", .{bars.count()});

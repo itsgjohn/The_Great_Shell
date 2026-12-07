@@ -11,7 +11,6 @@ const std = @import("std");
 const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
-const overlay_shows = @import("../overlays/overlay_shows.zig");
 const poll_slot = @import("poll_slot.zig");
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
 const Connection = @import("../wayland/connection.zig").Connection;
@@ -129,7 +128,7 @@ pub const ControlsSource = struct {
 
     /// Hands the panel what the centre shows (nothing while closed).
     pub fn show(self: *const ControlsSource, bars: *BarSet) void {
-        overlay_shows.showControls(bars, self.centre.view());
+        bars.showOverlay(.controls, self.centre.view());
     }
 
     /// The compositor closed a surface of the panel: mark it closed and

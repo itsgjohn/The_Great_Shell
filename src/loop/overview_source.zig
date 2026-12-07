@@ -10,6 +10,7 @@ const std = @import("std");
 const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
+const OnMonitor = @import("../overview/overview_panel.zig").OnMonitor;
 const poll_slot = @import("poll_slot.zig");
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
 const mango_socket = @import("../mango/mango_socket.zig");
@@ -72,9 +73,9 @@ pub const OverviewSource = struct {
 
     /// Hands the panel what the overview shows (nothing while closed).
     pub fn show(self: *const OverviewSource, bars: *BarSet) void {
-        const view = self.model.view(&self.icons.pixels);
+        const view = self.model.view(&self.icons.pixels) orelse return bars.showOverlay(.overview, @as(?OnMonitor, null));
         const monitor = self.model.contents.monitor.name.slice();
-        bars.pointer.releaseFrom(bars.overlays.showOverview(bars.allocator, bars.connection, view, monitor, bars.animation));
+        bars.showOverlay(.overview, @as(?OnMonitor, .{ .view = view, .monitor = monitor }));
     }
 
     /// The compositor closed the overview's surface: mark it closed and

@@ -119,9 +119,7 @@ pub const DockSource = struct {
 
     /// Hands the dock to its surfaces, or takes it away while off.
     pub fn show(self: *const DockSource, bars: *BarSet) void {
-        const view = self.currentView();
-        const gone = bars.overlays.dock.show(bars.allocator, bars.connection, bars.font, view, bars.animation);
-        for (gone.ids) |id| bars.pointer.releaseFrom(id);
+        bars.showOverlay(.dock, self.currentView());
     }
 
     /// Rebuilds the items when the compositor changed a window, and shows them.

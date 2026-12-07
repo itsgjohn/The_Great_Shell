@@ -5,6 +5,7 @@
 //! off its edge when it hides and back when it shows.
 
 const std = @import("std");
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
 const schema = @import("../config/schema.zig");
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
@@ -27,20 +28,6 @@ const SurfaceSlot = @import("surface_slot.zig").SurfaceSlot;
 
 const View = dock_painter.View;
 const Rect = shapes.Rect;
-
-/// The ids of surfaces destroyed by one `show`, so the pointer can let go of
-/// them (a destroyed surface gets no leave event).
-pub const Gone = struct {
-    ids: [4]?SurfaceId = @splat(null),
-
-    fn add(self: *Gone, id: SurfaceId) void {
-        for (&self.ids) |*slot| {
-            if (slot.* != null) continue;
-            slot.* = id;
-            return;
-        }
-    }
-};
 
 /// A tooltip or menu surface and what it was made for, so it is made again
 /// when the item, the dock's length or the box changes.
@@ -75,8 +62,7 @@ pub const Panel = struct {
 
     /// Removes every dock surface.
     pub fn deinit(self: *Panel) void {
-        var gone = Gone{};
-        self.closeAll(&gone);
+        self.closeAll();
     }
 
     /// Animation frames drawn, for the exit log.
@@ -89,27 +75,25 @@ pub const Panel = struct {
         self.dirty = true;
     }
 
-    /// Shows `view`, or removes the dock when null. `font` measures the
+    /// Shows `view`, or removes the dock when null. The screen's font measures the
     /// tooltip. Surfaces that cannot be made are logged and left off.
-    pub fn show(self: *Panel, allocator: std.mem.Allocator, connection: *const Connection, font: *Font, view: ?View, animation: schema.Animation) Gone {
-        self.allocator = allocator;
-        self.connection = connection;
-        self.animator.settings = animation;
-        var gone = Gone{};
+    pub fn show(self: *Panel, screen: Screen, view: ?View) void {
+        self.allocator = screen.allocator;
+        self.connection = screen.connection;
+        self.animator.settings = screen.animation;
         self.view = view;
         const shown = view orelse {
-            self.closeAll(&gone);
-            return gone;
+            self.closeAll();
+            return;
         };
-        if (shown.items.len == 0 or connection.outputCount() == 0) {
-            self.closeAll(&gone);
-            return gone;
+        if (shown.items.len == 0 or screen.connection.outputCount() == 0) {
+            self.closeAll();
+            return;
         }
         self.dirty = true;
-        self.placeDock(shown, &gone);
-        self.placeTooltip(shown, font, &gone);
-        self.placeMenu(shown, &gone);
-        return gone;
+        self.placeDock(shown);
+        self.placeTooltip(shown, screen.font);
+        self.placeMenu(shown);
     }
 
     /// What the pointer at `x`, `y` on `surface` is over, or null when it is
@@ -139,6 +123,13 @@ pub const Panel = struct {
         if (self.trigger) |slot| if (slot.id() == surface) return .trigger;
         if (self.menu) |popup| if (popup.slot.id() == surface) return .menu;
         return null;
+    }
+
+    /// True when `surface` is one of the dock's, the tooltip included.
+    pub fn isSurface(self: *const Panel, surface: SurfaceId) bool {
+        if (self.placeOf(surface) != null) return true;
+        const tooltip = self.tooltip orelse return false;
+        return tooltip.slot.id() == surface;
     }
 
     /// Draws the surfaces that need it.
@@ -197,12 +188,12 @@ pub const Panel = struct {
         try slot.surface.present(buffer);
     }
 
-    fn placeDock(self: *Panel, view: View, gone: *Gone) void {
-        if (view.hidden) return self.hideDock(view, gone);
-        closeSlot(&self.trigger, gone);
+    fn placeDock(self: *Panel, view: View) void {
+        if (view.hidden) return self.hideDock(view);
+        closeSlot(&self.trigger);
         const layout = view.layout();
         const reserves = view.reserve and !view.auto_hide;
-        if (self.dock != null and self.dock_reserves != reserves) closeSlot(&self.dock, gone);
+        if (self.dock != null and self.dock_reserves != reserves) closeSlot(&self.dock);
         if (self.dock) |*slot| {
             slot.resize(layout.surfaceSize());
             if (self.sliding_out) _ = self.startSlide(1, 0, "dock in");
@@ -216,14 +207,14 @@ pub const Panel = struct {
         if (view.auto_hide) _ = self.startSlide(1, 0, "dock in");
     }
 
-    fn hideDock(self: *Panel, view: View, gone: *Gone) void {
+    fn hideDock(self: *Panel, view: View) void {
         if (self.dock != null) {
             if (self.sliding_out) return;
             if (self.startSlide(0, 1, "dock out")) {
                 self.sliding_out = true;
                 return;
             }
-            closeSlot(&self.dock, gone);
+            closeSlot(&self.dock);
         }
         if (self.trigger == null) self.openTrigger(view.edge);
     }
@@ -242,30 +233,30 @@ pub const Panel = struct {
         };
     }
 
-    fn placeTooltip(self: *Panel, view: View, font: *Font, gone: *Gone) void {
-        const item = view.tooltip orelse return closePopup(&self.tooltip, gone);
-        if (view.hidden or view.menu != null or self.dock == null) return closePopup(&self.tooltip, gone);
+    fn placeTooltip(self: *Panel, view: View, font: *Font) void {
+        const item = view.tooltip orelse return closePopup(&self.tooltip);
+        if (view.hidden or view.menu != null or self.dock == null) return closePopup(&self.tooltip);
         const size = dock_painter.tooltipSize(font, view.items[item].name) catch |err| {
             std.log.warn("dock: cannot measure the tooltip: {s}", .{@errorName(err)});
-            return closePopup(&self.tooltip, gone);
+            return closePopup(&self.tooltip);
         };
-        self.placePopup(&self.tooltip, view, item, size, true, gone);
+        self.placePopup(&self.tooltip, view, item, size, true);
     }
 
-    fn placeMenu(self: *Panel, view: View, gone: *Gone) void {
-        const menu = view.menu orelse return closePopup(&self.menu, gone);
-        if (view.hidden or self.dock == null) return closePopup(&self.menu, gone);
-        self.placePopup(&self.menu, view, menu.item, dock_menu.boxSize(menu.entries.len), false, gone);
+    fn placeMenu(self: *Panel, view: View) void {
+        const menu = view.menu orelse return closePopup(&self.menu);
+        if (view.hidden or self.dock == null) return closePopup(&self.menu);
+        self.placePopup(&self.menu, view, menu.item, dock_menu.boxSize(menu.entries.len), false);
     }
 
     // Keeps `popup` when it already holds the same box, else makes it anew.
-    fn placePopup(self: *Panel, popup: *?Popup, view: View, item: usize, size: dock_layout.Size, click_through: bool, gone: *Gone) void {
+    fn placePopup(self: *Panel, popup: *?Popup, view: View, item: usize, size: dock_layout.Size, click_through: bool) void {
         const layout = view.layout();
         const box = layout.popupBox(item, size);
         if (popup.*) |open| {
             if (open.item == item and open.dock_length == layout.length() and std.meta.eql(open.box, box)) return;
         }
-        closePopup(popup, gone);
+        closePopup(popup);
         var slot = SurfaceSlot.open(self.allocator, self.connection.?, placement.popupOptions(layout, size, click_through)) catch |err| {
             std.log.warn("dock: cannot open a popup: {s}", .{@errorName(err)});
             return;
@@ -275,30 +266,27 @@ pub const Panel = struct {
     }
 
     fn closeDockQuietly(self: *Panel) void {
-        var gone = Gone{};
-        closeSlot(&self.dock, &gone);
+        closeSlot(&self.dock);
     }
 
-    fn closeAll(self: *Panel, gone: *Gone) void {
-        closeSlot(&self.dock, gone);
-        closeSlot(&self.trigger, gone);
-        closePopup(&self.tooltip, gone);
-        closePopup(&self.menu, gone);
+    fn closeAll(self: *Panel) void {
+        closeSlot(&self.dock);
+        closeSlot(&self.trigger);
+        closePopup(&self.tooltip);
+        closePopup(&self.menu);
         self.slide = null;
         self.sliding_out = false;
     }
 };
 
-fn closeSlot(slot: *?SurfaceSlot, gone: *Gone) void {
+fn closeSlot(slot: *?SurfaceSlot) void {
     var open = slot.* orelse return;
-    gone.add(open.id());
     open.close();
     slot.* = null;
 }
 
-fn closePopup(popup: *?Popup, gone: *Gone) void {
+fn closePopup(popup: *?Popup) void {
     var open = popup.* orelse return;
-    gone.add(open.slot.id());
     open.slot.close();
     popup.* = null;
 }
@@ -310,14 +298,4 @@ test "a new panel shows nothing and finds no surface" {
     try std.testing.expect(panel.hitAt(surface, 0, 0) == null);
     try std.testing.expect(panel.placeOf(surface) == null);
     try std.testing.expectEqual(@as(u64, 0), panel.frameCount());
-}
-
-test "gone ids fill the free places in order" {
-    var gone = Gone{};
-    const first: SurfaceId = @fromBackingInt(@intCast(1));
-    const second: SurfaceId = @fromBackingInt(@intCast(2));
-    gone.add(first);
-    gone.add(second);
-    try std.testing.expectEqual(@as(?SurfaceId, first), gone.ids[0]);
-    try std.testing.expectEqual(@as(?SurfaceId, second), gone.ids[1]);
 }

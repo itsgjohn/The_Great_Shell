@@ -9,7 +9,6 @@ const std = @import("std");
 const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
-const overlay_shows = @import("../overlays/overlay_shows.zig");
 const poll_slot = @import("poll_slot.zig");
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
 const launcher_module = @import("../launcher/launcher.zig");
@@ -54,7 +53,7 @@ pub const LauncherSource = struct {
 
     /// Hands the panel what the launcher shows (nothing while closed).
     pub fn show(self: *const LauncherSource, bars: *BarSet) void {
-        overlay_shows.showLauncher(bars, self.launcher.view());
+        bars.showOverlay(.launcher, self.launcher.view());
     }
 
     /// The compositor closed the launcher's surface: mark the launcher

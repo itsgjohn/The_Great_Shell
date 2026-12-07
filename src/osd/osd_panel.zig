@@ -12,6 +12,8 @@ const Canvas = @import("../draw/canvas.zig").Canvas;
 const Font = @import("../text/font.zig").Font;
 const IconSet = @import("../draw/icon_set.zig").IconSet;
 const Connection = @import("../wayland/connection.zig").Connection;
+const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
 const layer_surface = @import("../wayland/layer_surface.zig");
 const LayerSurface = layer_surface.LayerSurface;
 const BufferPair = @import("../wayland/buffer_pair.zig").BufferPair;
@@ -28,6 +30,12 @@ const audio_state = @import("../audio/audio_state.zig");
 const osd_model = @import("osd_model.zig");
 
 const Display = osd_model.Display;
+
+/// What the panel shows: a value and where on screen.
+pub const View = struct {
+    display: Display,
+    position: schema.OsdPosition,
+};
 const log = std.log.scoped(.osd);
 
 /// Compositor rules can match the panel by this name.
@@ -81,27 +89,26 @@ pub const Panel = struct {
         self.closeSurface();
     }
 
-    /// Shows `display`, or hides the panel when it is null. The surface is
+    /// Shows `view`, or hides the panel when it is null. The surface is
     /// made on the first show. A failure is logged; the panel then stays off
     /// until the next change.
-    pub fn show(
-        self: *Panel,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        display: ?Display,
-        position: schema.OsdPosition,
-        animation: schema.Animation,
-    ) void {
-        self.allocator = allocator;
-        self.animator.settings = animation;
-        const wanted = display orelse return self.hide();
-        if (position != self.position) self.closeSurface();
-        self.position = position;
-        if (self.display == null or !std.meta.eql(self.display.?, wanted)) self.dirty = true;
-        self.display = wanted;
-        self.openSurface(connection) catch |err| {
+    pub fn show(self: *Panel, screen: Screen, view: ?View) void {
+        self.allocator = screen.allocator;
+        self.animator.settings = screen.animation;
+        const wanted = view orelse return self.hide();
+        if (wanted.position != self.position) self.closeSurface();
+        self.position = wanted.position;
+        if (self.display == null or !std.meta.eql(self.display.?, wanted.display)) self.dirty = true;
+        self.display = wanted.display;
+        self.openSurface(screen.connection) catch |err| {
             log.warn("osd: cannot open the panel: {s}", .{@errorName(err)});
         };
+    }
+
+    /// True when `surface` is the panel's.
+    pub fn isSurface(self: *const Panel, surface: SurfaceId) bool {
+        const open = self.open orelse return false;
+        return open.surface.id() == surface;
     }
 
     fn hide(self: *Panel) void {

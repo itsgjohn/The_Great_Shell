@@ -91,7 +91,7 @@ pub const WallpaperSource = struct {
 
     /// Hands the panel what to show, or removes the wallpaper when it is off.
     pub fn show(self: *const WallpaperSource, bars: *BarSet) void {
-        bars.overlays.wallpaper.show(bars.allocator, self.io, bars.connection, self.wanted(), bars.animation);
+        bars.showOverlay(.wallpaper, self.wanted());
     }
 
     /// Answers `wallpaper <verb> ...`. `first` and `second` are the words
@@ -117,9 +117,9 @@ pub const WallpaperSource = struct {
         const path = path_word orelse return self.fail(usage_message);
         if (!std.fs.path.isAbsolute(path)) return self.fail("the path must be absolute");
         if (output) |name| {
-            if (!hasOutput(bars, name)) return self.fail("no such output");
+            if (!bars.hasOutput(name)) return self.fail("no such output");
         }
-        const image = decode.decodeFile(self.io, bars.allocator, path) catch |err| {
+        const image = decode.decodeFile(self.io, self.allocator, path) catch |err| {
             std.log.warn("wallpaper: cannot load {s} ({s})", .{ path, @errorName(err) });
             return self.fail(@errorName(err));
         };
@@ -127,12 +127,12 @@ pub const WallpaperSource = struct {
         const chosen = if (output) |name| next.setOutput(name, path) else next.setAll(path);
         chosen catch |err| {
             var unused = image;
-            unused.deinit(bars.allocator);
+            unused.deinit(self.allocator);
             return self.fail(@errorName(err));
         };
         self.chosen = next;
         self.remember();
-        bars.overlays.wallpaper.stage(path, image);
+        bars.stageWallpaper(path, image);
         self.show(bars);
         if (self.settings.retheme) self.retheme.start(path, self.settings.matugen_mode, self.colors_file.slice());
         return self.okReply();
@@ -140,7 +140,7 @@ pub const WallpaperSource = struct {
 
     fn get(self: *WallpaperSource, bars: *BarSet, output: ?[]const u8) []const u8 {
         if (output) |name| {
-            if (!hasOutput(bars, name)) return self.fail("no such output");
+            if (!bars.hasOutput(name)) return self.fail("no such output");
         }
         const current = self.wanted().?;
         const path = current.pathFor(output orelse wallpaper_state.all_outputs);
@@ -166,14 +166,6 @@ pub const WallpaperSource = struct {
         return protocol.errorReply(&self.reply_buffer, message) catch unreachable;
     }
 };
-
-fn hasOutput(bars: *const BarSet, name: []const u8) bool {
-    for (0..bars.connection.outputCount()) |index| {
-        const known = bars.connection.outputName(index) orelse continue;
-        if (std.mem.eql(u8, known, name)) return true;
-    }
-    return false;
-}
 
 test "a source with the wallpaper off holds no choices" {
     var source = WallpaperSource.init(std.testing.io, std.testing.allocator, .{}, .{});

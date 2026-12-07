@@ -12,7 +12,6 @@ const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
 const BoundedText = @import("../notifications/bounded_text.zig").BoundedText;
-const overlay_shows = @import("../overlays/overlay_shows.zig");
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
 const prompt_state = @import("../prompt/prompt_state.zig");
 const prompt_layout = @import("../prompt/prompt_layout.zig");
@@ -86,7 +85,7 @@ pub const PromptSource = struct {
 
     /// Hands the panel what the card shows (nothing while no one asks).
     pub fn show(self: *const PromptSource, bars: *BarSet) void {
-        overlay_shows.showPrompt(bars, self.view());
+        bars.showOverlay(.prompt, self.view());
     }
 
     /// What the card shows, or null while no one asks. Borrows from `self`.

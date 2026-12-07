@@ -10,7 +10,6 @@ const std = @import("std");
 const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
-const overlay_shows = @import("../overlays/overlay_shows.zig");
 const poll_slot = @import("poll_slot.zig");
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
 const settings_window = @import("../settings/settings_window.zig");
@@ -66,7 +65,7 @@ pub const SettingsSource = struct {
 
     /// Hands the panel what the window shows (nothing while closed).
     pub fn show(self: *const SettingsSource, bars: *BarSet) void {
-        overlay_shows.showSettings(bars, self.window.view());
+        bars.showOverlay(.settings, self.window.view());
     }
 
     /// The compositor closed the window's surface.

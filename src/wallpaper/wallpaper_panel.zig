@@ -7,6 +7,8 @@
 //! picture that cannot be read leaves what the surface already shows.
 
 const std = @import("std");
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
+const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
 const schema = @import("../config/schema.zig");
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
@@ -99,18 +101,26 @@ pub const Panel = struct {
 
     /// Follows `wanted`: null removes everything; otherwise makes a surface
     /// for each output that lacks one and paints on the next `update`.
-    pub fn show(self: *Panel, allocator: std.mem.Allocator, io: std.Io, connection: *const Connection, wanted: ?Wanted, animation: schema.Animation) void {
-        self.allocator = allocator;
-        self.io = io;
-        self.animator.settings = animation;
+    pub fn show(self: *Panel, screen: Screen, wanted: ?Wanted) void {
+        self.allocator = screen.allocator;
+        self.io = screen.io;
+        self.animator.settings = screen.animation;
         self.wanted = wanted orelse return self.hide();
-        for (0..connection.outputCount()) |output_index| {
-            const name = connection.outputName(output_index) orelse "";
+        for (0..screen.connection.outputCount()) |output_index| {
+            const name = screen.connection.outputName(output_index) orelse "";
             if (self.hasSurfaceFor(name)) continue;
-            self.openSurface(connection, output_index, name) catch |err| {
+            self.openSurface(screen.connection, output_index, name) catch |err| {
                 std.log.warn("wallpaper: cannot open a surface on {s}: {s}", .{ name, @errorName(err) });
             };
         }
+    }
+
+    /// True when `surface` is one of the wallpaper's.
+    pub fn isSurface(self: *const Panel, surface: SurfaceId) bool {
+        for (self.surfaces.items) |open| {
+            if (open.surface.id() == surface) return true;
+        }
+        return false;
     }
 
     /// Keeps `image`, the decoded file at `path`, for the next `update`, so

@@ -302,7 +302,7 @@ fn cardResult(bars: *const BarSet, input: popout_input.Input) PointerResult {
 const testing = std.testing;
 
 fn emptySet() BarSet {
-    return .{ .allocator = testing.allocator, .connection = undefined, .font = undefined, .library = undefined };
+    return .{ .allocator = testing.allocator, .io = testing.io, .connection = undefined, .font = undefined, .library = undefined };
 }
 
 test "a click or scroll away from any bar does nothing" {

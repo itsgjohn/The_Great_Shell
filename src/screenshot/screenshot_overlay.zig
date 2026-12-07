@@ -6,6 +6,7 @@
 //! holds nothing. What each surface shows comes from the open session.
 
 const std = @import("std");
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
 const IconSet = @import("../draw/icon_set.zig").IconSet;
@@ -79,13 +80,13 @@ pub const Panel = struct {
     /// Shows `session`, or hides the overlay when it is null. The surfaces
     /// and the keyboard are made on the first show. A surface that cannot
     /// be made is logged and that output stays uncovered.
-    pub fn show(self: *Panel, allocator: std.mem.Allocator, connection: *const Connection, session: ?*const Session) void {
+    pub fn show(self: *Panel, screen: Screen, session: ?*const Session) void {
         const shown = session orelse return self.close();
-        self.allocator = allocator;
+        self.allocator = screen.allocator;
         self.session = shown;
         self.dirty = true;
         if (self.surface_count > 0) return;
-        self.open(connection, shown);
+        self.open(screen.connection, shown);
     }
 
     fn open(self: *Panel, connection: *const Connection, session: *const Session) void {
@@ -154,12 +155,9 @@ pub const Panel = struct {
         return null;
     }
 
-    /// The ids of the shown surfaces, for letting go of the pointer.
-    pub fn surfaceIds(self: *const Panel, ids: *[max_outputs]?SurfaceId) []const ?SurfaceId {
-        for (self.surfaces[0..self.surface_count], 0..) |slot, output| {
-            ids[output] = if (slot) |output_surface| output_surface.surface.id() else null;
-        }
-        return ids[0..self.surface_count];
+    /// True when `surface` is one of the overlay's.
+    pub fn isSurface(self: *const Panel, surface: SurfaceId) bool {
+        return self.outputOf(surface) != null;
     }
 
     /// The configured size of `output`'s surface, or null before the first configure.

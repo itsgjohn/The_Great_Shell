@@ -11,7 +11,7 @@ const std = @import("std");
 const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
-const overlay_shows = @import("../overlays/overlay_shows.zig");
+const OsdView = @import("../osd/osd_panel.zig").View;
 const Backlight = @import("../brightness/backlight.zig").Backlight;
 const backlight_watcher = @import("../brightness/backlight_watcher.zig");
 const BacklightWatcher = backlight_watcher.BacklightWatcher;
@@ -113,7 +113,8 @@ pub const OsdSource = struct {
 
     /// Hands the panel (or its absence) to the bars.
     pub fn show(self: *const OsdSource, bars: *BarSet) void {
-        overlay_shows.showOsd(bars, self.model.shown, self.position);
+        const display = self.model.shown orelse return bars.showOverlay(.osd, @as(?OsdView, null));
+        bars.showOverlay(.osd, @as(?OsdView, .{ .display = display, .position = self.position }));
     }
 
     /// The audio source saw the default sink's volume or mute change. True

@@ -23,7 +23,6 @@ const NotificationSource = notification_source.NotificationSource;
 const notification_module = @import("../notifications/notification.zig");
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
 const PointerEvent = @import("../wayland/pointer.zig").PointerEvent;
-const SurfaceId = @import("../wayland/pointer.zig").SurfaceId;
 const left_button = @import("../bar/pointer_router.zig").left_button;
 const MangoState = @import("../mango/mango_state.zig").MangoState;
 const selection = @import("../screenshot/selection.zig");
@@ -129,13 +128,8 @@ pub const ScreenshotSource = struct {
 
     /// Shows the open screenshot's overlay, or hides it.
     pub fn show(self: *const ScreenshotSource, bars: *BarSet) void {
-        if (self.session) |*session| {
-            bars.overlays.showScreenshot(bars.allocator, bars.connection, session);
-            return;
-        }
-        var ids: [selection.max_outputs]?SurfaceId = undefined;
-        for (bars.overlays.screenshot.surfaceIds(&ids)) |id| bars.pointer.releaseFrom(id);
-        bars.overlays.showScreenshot(bars.allocator, bars.connection, null);
+        const session: ?*const Session = if (self.session) |*open_session| open_session else null;
+        bars.showOverlay(.screenshot, session);
     }
 
     /// Takes the pastes of the tool's own selection asked for meanwhile.
@@ -210,9 +204,9 @@ pub const ScreenshotSource = struct {
     pub fn handlePointer(self: *ScreenshotSource, event: PointerEvent, bars: *BarSet) void {
         const session = if (self.session) |*open_session| open_session else return;
         const surface = bars.pointer.surface orelse return;
-        const output = bars.overlays.screenshot.outputOf(surface) orelse return;
+        const output = bars.overlay(.screenshot).outputOf(surface) orelse return;
         for (0..session.picture_count) |index| {
-            if (bars.overlays.screenshot.surfaceSize(index)) |size| session.setSurfaceSize(index, size);
+            if (bars.overlay(.screenshot).surfaceSize(index)) |size| session.setSurfaceSize(index, size);
         }
         const x = bars.pointer.x;
         const y = bars.pointer.y;

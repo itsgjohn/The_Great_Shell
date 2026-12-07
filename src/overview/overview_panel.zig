@@ -7,6 +7,7 @@
 //! click. With animation on it fades in. Shaped like the power menu's panel.
 
 const std = @import("std");
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
 const schema = @import("../config/schema.zig");
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
@@ -28,6 +29,13 @@ const overview_layout = @import("overview_layout.zig");
 const overview_painter = @import("overview_painter.zig");
 
 const View = overview_painter.View;
+
+/// What the overview shows and the output it shows it on.
+pub const OnMonitor = struct {
+    view: View,
+    /// The output's name; only read while the surface is made.
+    monitor: []const u8,
+};
 const Layout = overview_layout.Layout;
 
 /// Compositor rules can match the overview by this name.
@@ -70,24 +78,20 @@ pub const Panel = struct {
         self.closeSurface();
     }
 
-    /// Shows `view`, or hides the overview when it is null. The surface and
-    /// keyboard are made on the first show, on the output named `monitor`
+    /// Shows `placed`, or hides the overview when it is null. The surface and
+    /// keyboard are made on the first show, on the output its `monitor` names
     /// (the first one when none has that name). A failure is logged; the
     /// overview then stays off screen until the next change.
-    pub fn show(
-        self: *Panel,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        view: ?View,
-        monitor: []const u8,
-        animation: schema.Animation,
-    ) void {
-        self.allocator = allocator;
-        self.animator.settings = animation;
-        self.view = view;
-        if (view == null) return self.closeSurface();
+    pub fn show(self: *Panel, screen: Screen, placed: ?OnMonitor) void {
+        self.allocator = screen.allocator;
+        self.animator.settings = screen.animation;
+        const wanted = placed orelse {
+            self.view = null;
+            return self.closeSurface();
+        };
+        self.view = wanted.view;
         self.dirty = true;
-        self.openSurface(connection, monitor) catch |err| {
+        self.openSurface(screen.connection, wanted.monitor) catch |err| {
             std.log.warn("overview: cannot open the panel: {s}", .{@errorName(err)});
         };
     }

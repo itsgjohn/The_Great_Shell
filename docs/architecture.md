@@ -839,8 +839,10 @@ Say the new module is `weather`.
 2. A folder *src/NAME/* with the pure model (state and transitions, tested),
    a layout, a painter and a panel. The panel makes its `LayerSurface` and
    `BufferPair` on show and destroys them on hide.
-3. A field in [src/overlays/overlay_set.zig](../src/overlays/overlay_set.zig)
-   and a show function in [src/overlays/overlay_shows.zig](../src/overlays/overlay_shows.zig).
+3. A field in [src/overlays/overlay_set.zig](../src/overlays/overlay_set.zig).
+   The panel's `show(screen, view)` takes a
+   [`Screen`](../src/overlays/overlay_screen.zig); the source calls
+   `bars.showOverlay(.NAME, view)`.
 4. A loop source *src/loop/NAME_source.zig* and a field in `Sources`.
 5. If it takes the keyboard: a key-repeat slot and a `nextKey` drain in
    [src/event_loop.zig](../src/event_loop.zig). If it takes clicks: a case in

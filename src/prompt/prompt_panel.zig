@@ -7,6 +7,7 @@
 //! and the keyring prompter use this one panel.
 
 const std = @import("std");
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
 const theme = @import("../theme.zig");
 const Font = @import("../text/font.zig").Font;
 const IconSet = @import("../draw/icon_set.zig").IconSet;
@@ -63,12 +64,12 @@ pub const Panel = struct {
     /// Shows `view`, or hides the card when it is null. The surface and
     /// keyboard are made on the first show. A failure is logged; the card
     /// then stays off screen until the next change.
-    pub fn show(self: *Panel, allocator: std.mem.Allocator, connection: *const Connection, view: ?View) void {
-        self.allocator = allocator;
+    pub fn show(self: *Panel, screen: Screen, view: ?View) void {
+        self.allocator = screen.allocator;
         self.view = view;
         if (view == null) return self.closeSurface();
         self.dirty = true;
-        self.openSurface(connection) catch |err| {
+        self.openSurface(screen.connection) catch |err| {
             std.log.warn("prompt: cannot open the card: {s}", .{@errorName(err)});
         };
     }

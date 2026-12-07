@@ -6,6 +6,7 @@
 //! with the stack. With animation on, each new card slides in and fades in.
 
 const std = @import("std");
+const Screen = @import("../overlays/overlay_screen.zig").Screen;
 const schema = @import("../config/schema.zig");
 const theme = @import("../theme.zig");
 const Canvas = @import("../draw/canvas.zig").Canvas;
@@ -86,17 +87,10 @@ pub const PopupStack = struct {
 
     /// Takes the popups to show. The surface is made, resized or closed to
     /// match. Failures are logged; the popups then stay off until the next
-    /// change. `font` measures the bodies.
-    pub fn show(
-        self: *PopupStack,
-        allocator: std.mem.Allocator,
-        connection: *const Connection,
-        font: *Font,
-        popups: Popups,
-        animation: schema.Animation,
-    ) void {
-        self.allocator = allocator;
-        self.animator.settings = animation;
+    /// change. The screen's font measures the bodies.
+    pub fn show(self: *PopupStack, screen: Screen, popups: Popups) void {
+        self.allocator = screen.allocator;
+        self.animator.settings = screen.animation;
         if (popups.cards.len == 0) {
             self.closeSurface();
             self.shown.clearRetainingCapacity();
@@ -104,11 +98,11 @@ pub const PopupStack = struct {
         }
         if (popups.corner != self.corner) self.closeSurface();
         self.corner = popups.corner;
-        self.takeCards(font, popups.cards) catch |err| {
+        self.takeCards(screen.font, popups.cards) catch |err| {
             log.warn("notifications: cannot show popups: {s}", .{@errorName(err)});
             return;
         };
-        self.placeSurface(connection) catch |err| {
+        self.placeSurface(screen.connection) catch |err| {
             log.warn("notifications: cannot open the popup surface: {s}", .{@errorName(err)});
         };
     }
@@ -357,6 +351,8 @@ test "each corner anchors to its own edges" {
 test "no popups hold no surface" {
     var stack = PopupStack{ .allocator = testing.allocator };
     defer stack.deinit();
-    stack.show(testing.allocator, undefined, undefined, .{}, .{});
+    // With no cards nothing reaches Wayland or the font.
+    const screen: Screen = .{ .allocator = testing.allocator, .io = testing.io, .connection = undefined, .font = undefined, .library = undefined, .animation = .{} };
+    stack.show(screen, .{});
     try testing.expect(stack.surfaceId() == null);
 }
