@@ -46,8 +46,9 @@ Re-measured ReleaseSafe, 3 runs, 120 s: minimal unchanged (PSS 9.2 MiB, 1 thread
 
 ## Stage 3: Results doc and context.md
 Model: haiku
-Status: pending
+Status: done
 Do: Run the measurement script once more for both presets. Write `docs/lightness.md` (method, environment, build mode, the table, what dominates memory, the wakeup causes, budgets and whether they are met, known limits). Run `zig fmt`, `shellcheck -x scripts/*.sh scripts/*/*.sh`, `zig build test` (3 times). Update /work/context.md following its own editing rules: a Current state bullet with the headline numbers and a pointer to `docs/lightness.md` and `scripts/measure-lightness.sh`; open items for any budget not met; roadmap line to "Roadmap tasks 1-35 are done. Next: task 36 (Architecture doc)." Delete scratch files.
 Context: See Shared context. Do not touch other files except `docs/lightness.md`, context.md and this plan's Status/Notes.
 Check: all of the above exit 0 / PASS; `grep -n "Next:" /work/context.md` shows the new line; no leftover daemons.
-Notes:
+Notes: Added `docs/lightness.md` (method, environment, table, memory, wakeups, budgets all met, limits); context.md has the headline bullet and "Next: task 36". Ran `minimal` 4 times (one partial earlier run was kept, so 4 not 3) and `ryoku` 3 times, ReleaseSafe: minimal PSS 8.4 MiB, ryoku 13.8 MiB, both 1 thread, 0.000 % CPU, wakeups 1.5/min and 2.0/min.
+Checks: zig fmt, shellcheck -x, `zig build test` x3 all exit 0. No daemons left; .scratch and .rt empty.

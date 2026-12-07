@@ -406,7 +406,12 @@ Ryoku shell.
   (plus the `systemctl` or runit linking hint only for the option used).
   `scripts/check-session.sh` (48 PASS) runs it and starts the daemon both as
   the unit and as the runit script do.
-- Roadmap tasks 1-34 are done. Next: task 35 (Lightness check).
+- Lightness (release build, headless, 120 s idle): `minimal` PSS 8.4 MiB, 1
+  thread, 0.000 % CPU, 1.5 wakeups/min; `ryoku` PSS 13.8 MiB, 1 thread, 0.000 %
+  CPU, 2.0 wakeups/min (clock tick and redraw). All `minimal` budgets are met.
+  Details and method: `docs/lightness.md`; measure with
+  `scripts/measure-lightness.sh`.
+- Roadmap tasks 1-35 are done. Next: task 36 (Architecture doc).
 
 ## Container
 
