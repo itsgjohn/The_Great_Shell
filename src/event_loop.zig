@@ -95,7 +95,7 @@ pub fn run(
         // Keys first change their overlays, which are then shown once each.
         routes.showChanged(bars.overlays.drainKeys(routes));
         routeRequests(&router, &sources, bars, &store.config);
-        try bars.update();
+        try bars.redraw();
         try sources.drawOwnSurfaces();
         routes.surfacesGone(bars.overlays.takeLost());
         if (bars.allGone()) return .all_bars_closed;

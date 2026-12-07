@@ -18,6 +18,7 @@ const mango_state = @import("../mango/mango_state.zig");
 const layout = @import("layout.zig");
 const tags_module = @import("modules/tags.zig");
 const clock_module = @import("modules/clock.zig");
+const bar_modules = @import("bar_modules.zig");
 const tray_module = @import("modules/tray.zig");
 const controls_module = @import("modules/controls.zig");
 const battery_state = @import("../battery/battery_state.zig");
@@ -62,7 +63,7 @@ pub const Bar = struct {
     output_name: mango_state.MonitorName,
     tags: [tags_module.slot_count]mango_state.Tag = @splat(.{}),
     title: mango_state.Title = .{},
-    clock_text: clock_module.ClockText = .{},
+    clock: clock_module.Clock = .{},
     /// Borrowed from the tray, which hands over new entries before it frees
     /// the old ones.
     tray_entries: []const TrayEntry = &.{},
@@ -91,7 +92,7 @@ pub const Bar = struct {
     hover: HoverFade = .{},
 
     /// Asks for a bar on the monitor at `output_index`. It appears once
-    /// `update` runs after the compositor has answered. The caller frees it
+    /// `redraw` runs after the compositor has answered. The caller frees it
     /// with `deinit`, before closing `connection`, `font` and `icons`.
     pub fn init(
         allocator: std.mem.Allocator,
@@ -172,7 +173,7 @@ pub const Bar = struct {
     }
 
     /// Lights the popout trigger module under the pointer (null: none); the
-    /// bar is drawn again on the next `update`.
+    /// bar is drawn again on the next `redraw`.
     pub fn pointAt(self: *Bar, over: ?popout_kind.Kind) void {
         const item: ?u8 = if (over) |kind| @backingInt(kind) else null;
         if (self.hover.pointAt(&self.animator, "bar hover", item, monotonic.nowMs())) self.dirty = true;
@@ -190,14 +191,14 @@ pub const Bar = struct {
         return slide.valueAt(now_ms);
     }
 
-    /// Takes the clock text; marks the bar for a repaint when it shows a
-    /// clock and the text changed.
-    pub fn showClock(self: *Bar, text: []const u8) void {
-        if (!self.shows(.clock)) return;
-        const clock_text = clock_module.ClockText.of(text);
-        if (std.meta.eql(clock_text, self.clock_text)) return;
-        self.clock_text = clock_text;
-        self.dirty = true;
+    /// Hands `change` to its module when this bar shows that module, and
+    /// marks the bar for a repaint when the module says the change is visible.
+    pub fn update(self: *Bar, change: bar_modules.Change) void {
+        if (!self.shows(change.module())) return;
+        const visible = switch (change) {
+            .clock => |text| self.clock.take(text),
+        };
+        if (visible) self.dirty = true;
     }
 
     /// Takes the tray icons to draw (empty without a tray); marks the bar
@@ -284,7 +285,7 @@ pub const Bar = struct {
     }
 
     /// Draws the bar if the compositor asked or something shown changed.
-    pub fn update(self: *Bar) !void {
+    pub fn redraw(self: *Bar) !void {
         if (self.isClosed()) return;
         if (!self.surface.needs_draw and !self.dirty and !self.surface.frameReady()) return;
         // Not configured yet: the first configure sets `needs_draw`.

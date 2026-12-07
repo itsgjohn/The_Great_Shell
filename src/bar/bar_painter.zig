@@ -11,7 +11,7 @@ const Bar = @import("bar.zig").Bar;
 const layout = @import("layout.zig");
 const tags_module = @import("modules/tags.zig");
 const title_module = @import("modules/title.zig");
-const clock_module = @import("modules/clock.zig");
+const PaintContext = @import("modules/paint_context.zig").PaintContext;
 const tray_module = @import("modules/tray.zig");
 const battery_module = @import("modules/battery.zig");
 const network_module = @import("modules/network.zig");
@@ -71,13 +71,11 @@ fn measure(
 
 // The title's width is set later, once the room for it is known.
 fn addModule(bar: *Bar, content: *AreaContent, module: schema.BarModule) !void {
+    const context = paintContext(bar);
     switch (module) {
         .tags => content.add(.tags, tags_module.width),
         .title => content.add(.title, 0),
-        .clock => {
-            const text = bar.clock_text.slice();
-            content.add(.clock, if (text.len == 0) 0 else try bar.font.measure(text));
-        },
+        .clock => content.add(.clock, try bar.clock.width(&context)),
         .tray => content.add(.tray, tray_module.width(bar.tray_entries.len)),
         .battery => content.add(.battery, try battery_module.width(bar.icons, bar.font, bar.battery)),
         .network => content.add(.network, try network_module.width(bar.icons, bar.network)),
@@ -140,8 +138,8 @@ fn paintHover(bar: *const Bar, canvas: Canvas, pill: shapes.Rect, x: i32, width:
 }
 
 fn paintItem(bar: *Bar, canvas: Canvas, item: Item, x: i32, title_text: []const u8, now_ms: i64) !void {
-    const metrics = bar.font.metrics();
-    const baseline = layout.centredBaseline(bar.height, metrics.ascent, metrics.descent);
+    const context = paintContext(bar);
+    const baseline = context.baseline;
     switch (item) {
         .icon => try paintIcon(bar, canvas, x),
         .tags => {
@@ -149,7 +147,7 @@ fn paintItem(bar: *Bar, canvas: Canvas, item: Item, x: i32, title_text: []const 
             bar.tags_x = x;
         },
         .title => try title_module.draw(bar.font, canvas, x, baseline, title_text, &bar.palette),
-        .clock => try clock_module.draw(bar.font, canvas, x, baseline, bar.clock_text.slice(), &bar.palette),
+        .clock => try bar.clock.draw(&context, canvas, x),
         .tray => {
             try tray_module.draw(canvas, x, bar.tray_entries, bar.font, &bar.palette);
             bar.tray_x = x;
@@ -162,6 +160,18 @@ fn paintItem(bar: *Bar, canvas: Canvas, item: Item, x: i32, title_text: []const 
         .controls => try controls_module.draw(canvas, x, baseline, bar.height, bar.icons, bar.font, &bar.palette),
         .hidden => {},
     }
+}
+
+// What the modules measure and draw with on this bar.
+fn paintContext(bar: *Bar) PaintContext {
+    const metrics = bar.font.metrics();
+    return .{
+        .font = bar.font,
+        .icons = bar.icons,
+        .palette = &bar.palette,
+        .height = bar.height,
+        .baseline = layout.centredBaseline(bar.height, metrics.ascent, metrics.descent),
+    };
 }
 
 // Returns how wide the icon is, or 0 when the bar draws none.

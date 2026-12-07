@@ -9,6 +9,7 @@ const Font = @import("../text/font.zig").Font;
 const FontLibrary = @import("../text/font_face.zig").FontLibrary;
 const IconSet = @import("../draw/icon_set.zig").IconSet;
 const bar_module = @import("bar.zig");
+const bar_modules = @import("bar_modules.zig");
 const Bar = bar_module.Bar;
 const pointer = @import("../wayland/pointer.zig");
 const MangoState = @import("../mango/mango_state.zig").MangoState;
@@ -159,8 +160,8 @@ pub const BarSet = struct {
 
     /// Draws the bars and the card when the compositor asked or what they
     /// show changed.
-    pub fn update(self: *BarSet) !void {
-        for (self.bars.items) |*bar| try bar.update();
+    pub fn redraw(self: *BarSet) !void {
+        for (self.bars.items) |*bar| try bar.redraw();
         try self.overlays.update(self.font, self.icons, &self.palette);
         const card = if (self.popout) |*open| open else return;
         card.show(popout_control.cardData(self, &self.bars.items[card.trigger.bar_index]));
@@ -196,31 +197,31 @@ pub const BarSet = struct {
     }
 
     /// Gives every bar the Mango state (null without Mango); bars whose
-    /// tags or title changed repaint on the next `update`.
+    /// tags or title changed repaint on the next `redraw`.
     pub fn showMango(self: *BarSet, state: ?*const MangoState) void {
         for (self.bars.items) |*bar| bar.showMango(state);
     }
 
-    /// Gives every bar the clock text; bars that show it repaint on the
-    /// next `update` when it changed.
-    pub fn showClock(self: *BarSet, text: []const u8) void {
-        for (self.bars.items) |*bar| bar.showClock(text);
+    /// Hands `change` to every bar; bars whose module shows it differently
+    /// repaint on the next `redraw`.
+    pub fn update(self: *BarSet, change: bar_modules.Change) void {
+        for (self.bars.items) |*bar| bar.update(change);
     }
 
     /// Gives every bar the tray icons (empty without a tray); bars that
-    /// show the tray repaint on the next `update`.
+    /// show the tray repaint on the next `redraw`.
     pub fn showTray(self: *BarSet, entries: []const TrayEntry) void {
         for (self.bars.items) |*bar| bar.showTray(entries);
     }
 
     /// Gives every bar the battery reading; bars that show the battery
-    /// repaint on the next `update` when it changed.
+    /// repaint on the next `redraw` when it changed.
     pub fn showBattery(self: *BarSet, reading: battery_state.Reading) void {
         for (self.bars.items) |*bar| bar.showBattery(reading);
     }
 
     /// Gives every bar the network reading; bars that show the network
-    /// repaint on the next `update` when it changed.
+    /// repaint on the next `redraw` when it changed.
     pub fn showNetwork(self: *BarSet, reading: network_state.Reading) void {
         for (self.bars.items) |*bar| bar.showNetwork(reading);
     }
@@ -237,19 +238,19 @@ pub const BarSet = struct {
     }
 
     /// Gives every bar the bluetooth reading; bars that show bluetooth
-    /// repaint on the next `update` when it changed.
+    /// repaint on the next `redraw` when it changed.
     pub fn showBluetooth(self: *BarSet, reading: bluetooth_state.Reading) void {
         for (self.bars.items) |*bar| bar.showBluetooth(reading);
     }
 
     /// Gives every bar the audio reading; bars that show audio repaint on
-    /// the next `update` when it changed.
+    /// the next `redraw` when it changed.
     pub fn showAudio(self: *BarSet, reading: audio_state.Reading) void {
         for (self.bars.items) |*bar| bar.showAudio(reading);
     }
 
     /// Gives every bar the music reading and keeps the cover for the card;
-    /// bars that show music repaint on the next `update` when it changed.
+    /// bars that show music repaint on the next `redraw` when it changed.
     pub fn showMusic(self: *BarSet, reading: music_state.Reading, cover: Cover) void {
         self.music_cover = cover;
         for (self.bars.items) |*bar| bar.showMusic(reading);

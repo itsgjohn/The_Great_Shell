@@ -249,6 +249,8 @@ test {
     _ = @import("bar/modules/tags.zig");
     _ = @import("bar/modules/title.zig");
     _ = @import("bar/modules/clock.zig");
+    _ = @import("bar/modules/paint_context.zig");
+    _ = @import("bar/bar_modules.zig");
     _ = @import("clock/clock_feed.zig");
     _ = @import("bar/bar_set.zig");
     _ = @import("wayland/connection.zig");

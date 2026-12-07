@@ -22,11 +22,12 @@ Done means: the 11 `BarSet.showX` forwarders and `bar.showX` methods are gone; `
 
 ## Stage 1: Tagged union and one module moved
 Model: opus
-Status: pending
+Status: done
 Do: Introduce the bar module union and `BarSet.update`; move the clock module fully into its own file (state, shown check, width, draw, redraw rule) as the pattern. Take a headless screenshot of the `ryoku` and `minimal` presets before the change for comparison.
 Context: See Shared context.
 Check: build + tests pass; screenshots after match before (compare visually; paths in Notes, then delete).
-Notes:
+Notes: New `src/bar/bar_modules.zig` (`Change` union, only `.clock` so far; add a case + `module()` arm per module), `src/bar/modules/paint_context.zig` (`PaintContext`: shared `width(ctx)`/`draw(ctx, canvas, x)` args), `modules/clock.zig` now holds `Clock` (text, `take` = redraw rule, `width`, `draw`); `Bar.update(change)` does the generic `shows()` check then `switch`es to the module; `BarSet.update(change)` replaces `showClock`. The old draw-everything `Bar.update()`/`BarSet.update()` were renamed `redraw()` (callers: bar_set, event_loop). Painter builds the context with `paintContext(bar)`.
+Shots compared in /work/.scratch/{minimal,ryoku}-{before,after}.ppm (deleted): only the clock minute differed (22:59 -> 23:00); check-bar.sh and the presets cases PASS.
 
 ## Stage 2: Move the remaining bar modules
 Model: sonnet

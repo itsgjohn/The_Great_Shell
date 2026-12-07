@@ -53,7 +53,7 @@ pub const ClockSource = struct {
         bars.showOverlay(.desktop_clock, self.desktop);
         var buffer: [local_time.buffer_capacity]u8 = undefined;
         const text = self.feed.text(&buffer) orelse return;
-        bars.showClock(text);
+        bars.update(.{ .clock = text });
     }
 };
 
