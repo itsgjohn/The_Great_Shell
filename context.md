@@ -431,7 +431,11 @@ Ryoku shell.
 - Requests: sources leave `Request` values (`src/loop/request.zig`) in a
   fixed queue (`request_router.zig`); `request_delivery.zig` carries them out
   after each loop turn. Sources never call each other.
-- Roadmap tasks 1-40 are done. Next: task 41.
+- - Bar modules (task 41): each is one file in `src/bar/modules/` with its
+  state, `take`, `width` and `draw`; sources call `BarSet.update(change)` with
+  a `Change` case from `src/bar/bar_modules.zig`; the `showX` forwarders and
+  the `Item` mirror are gone.
+- Roadmap tasks 1-41 are done. Next: task 42.
 
 ## Container
 

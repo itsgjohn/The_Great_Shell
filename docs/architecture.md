@@ -584,10 +584,19 @@ jump. `duration_scale` multiplies every duration
 [src/bar/bar_set.zig](../src/bar/bar_set.zig) owns one bar per output and the
 overlays (`overlays` field, see section 8). It is rebuilt from the config on
 start and on every reload. [src/bar/bar.zig](../src/bar/bar.zig) is one bar: a
-layer surface, two buffers, and a copy of everything it shows (tags, title,
-clock text, tray icons, indicator readings). Each `show*` method compares the
-new value with its copy and marks the bar dirty only if it changed. So a
-D-Bus signal that changes nothing visible causes no repaint.
+layer surface, two buffers, and one struct per module that holds what that
+module shows (tags, title, clock text, tray icons, indicator readings).
+
+Sources hand new values to the bars with one call, `BarSet.update(change)`.
+`change` is a case of the tagged union `Change` in
+[src/bar/bar_modules.zig](../src/bar/bar_modules.zig) (`.clock`, `.mango`,
+`.tray`, `.battery`, ...). `Change.modules()` names the bar modules the value
+is for; a bar that shows none of them ignores it. Otherwise `Bar.update`
+`switch`es on the case and calls the module's `take`, which compares the new
+value with its copy and returns true only if something visible changed. Only
+then is the bar marked dirty. So a D-Bus signal that changes nothing visible
+causes no repaint. The `switch` has no `else`, so a case without a module is a
+compile error.
 
 Layout: the bar has three areas, `left`, `center` and `right`, each a rounded
 pill holding the modules the config lists in `[bar] left|center|right`.
@@ -596,8 +605,11 @@ without a compositor); [src/bar/bar_painter.zig](../src/bar/bar_painter.zig)
 measures and paints each module and records where things were drawn, so a
 click can be routed ([src/bar/pointer_router.zig](../src/bar/pointer_router.zig)).
 
-Modules ([src/bar/modules/](../src/bar/modules/)), each a small file with
-`width` and `draw` functions:
+Modules ([src/bar/modules/](../src/bar/modules/)), each one file with its
+state, `take` (the redraw rule), `width` and `draw`; the controls button has
+no state, so it has only `width` and `draw`. They share
+[paint_context.zig](../src/bar/modules/paint_context.zig), the font, colours
+and time a module measures and draws with:
 
 | Module | Shows | Data from |
 | --- | --- | --- |
@@ -885,14 +897,20 @@ Say the new module is `weather`.
    parser and the settings catalog pick up enum names by themselves.
 2. Write the state (what is shown) in its own folder, e.g. *src/weather/*, with
    tests.
-3. Write *src/bar/modules/weather.zig* (in [src/bar/modules/](../src/bar/modules/)) with `width` and
-   `draw`.
-4. Add an `Item` in [src/bar/area_content.zig](../src/bar/area_content.zig), a
-   field and a `showWeather` method (compare, then mark dirty) in
-   [src/bar/bar.zig](../src/bar/bar.zig), a forwarding `showWeather` in
-   [src/bar/bar_set.zig](../src/bar/bar_set.zig), and the `width`/`draw` cases
-   in [src/bar/bar_painter.zig](../src/bar/bar_painter.zig). If it draws an
-   icon, list it in [src/bar/icon_policy.zig](../src/bar/icon_policy.zig).
+3. Write *src/bar/modules/weather.zig* (in [src/bar/modules/](../src/bar/modules/))
+   with a `Weather` struct: the copy of what is shown, `take` (returns true
+   when the new value changes what is drawn), `width(context)` and
+   `draw(context, canvas, x)`, plus tests for the redraw rule and the width.
+   If it draws an icon, list it in
+   [src/bar/icon_policy.zig](../src/bar/icon_policy.zig).
+4. Wire it in three files, and the compiler names each `switch` you miss:
+   a `weather` case in `Change` and in `Change.modules()` in
+   [src/bar/bar_modules.zig](../src/bar/bar_modules.zig); a `weather` field and
+   a case in `Bar.update` in [src/bar/bar.zig](../src/bar/bar.zig); the
+   `width` and `draw` cases in
+   [src/bar/bar_painter.zig](../src/bar/bar_painter.zig). The source then calls
+   `bars.update(.{ .weather = reading })`. That is the one module file plus
+   three wiring files, against the nine files it took before.
 5. If it needs data from outside, write *src/loop/weather_source.zig* with the
    source shape from section 3 (a thing with nothing to poll is a
    feature file with no `slot_count`, and its commands go in

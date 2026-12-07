@@ -40,8 +40,10 @@ Removed the `BarSet.showX` forwarders and `Bar.showX`/`tagSlideAt`/`tag_slide`; 
 
 ## Stage 3: Docs and context
 Model: haiku
-Status: pending
+Status: done
 Do: Update `docs/architecture.md` sections 7 and 11 ("how to add a bar module" with the new file count) and context.md ("Next: task 42"). Run `zig fmt`, `shellcheck -x scripts/*.sh scripts/*/*.sh`, `zig build test`.
 Context: See Shared context. Touch only those docs and this plan's Status/Notes.
 Check: all exit 0; `scripts/check-docs.sh` PASS.
 Notes:
+Before/after pixel check (stage 1 commit 8da2acc vs stage 2 HEAD 5a3c98c), headless `minimal` and `ryoku` presets (ryoku with the fakes), 1280x720 PPM, compared with `cmp -l`: minimal 0 differing bytes, ryoku 0 differing bytes (the clock minute did not change in between). Sanity: ryoku vs minimal differ by 2662618 bytes in both builds, so the shots were not blank. Screenshots deleted.
+Docs: `docs/architecture.md` section 7 (Change union, `take`, modules as one file) and section 11 (bar module: one file plus three wiring files); `context.md` (task 41 summary, "Next: task 42").
