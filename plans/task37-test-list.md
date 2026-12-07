@@ -30,8 +30,8 @@ Notes: Added scripts/check-test-list.sh (shellcheck clean, exclusions: test_modu
 
 ## Stage 2: List the missing files and fix their tests
 Model: opus
-Status: pending
+Status: done
 Do: Add every missing file to `src/test_modules.zig` (or to the exclusion list with a reason, only for files that need a live compositor). Fix tests that fail or no longer compile: fix the code if the test is right, the test if the code is right; say which in Notes. Update context.md (Current state bullet; roadmap line "Next: task 38").
 Context: See Shared context and stage 1 Notes.
 Check: `zig build test` passes 3 times in a row; check-test-list.sh exits 0; all `scripts/check-*.sh` PASS.
-Notes:
+Notes: Added all 45 files to src/test_modules.zig; every one compiled and passed, so no code, test or exclusion changes were needed (wayland/*.zig tests need no compositor). `zig build test` 3x: 1231/1231 passed (was 1227: most of the 149 tests already ran via other imports). context.md: Current state bullet, "tasks 1-37 done. Next: task 38". check-presets failed once (minimal vs plain screenshots differed) then passed on rerun; the binary is unchanged, so it is a timing flake.

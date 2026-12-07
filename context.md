@@ -416,7 +416,10 @@ Ryoku shell.
   test, configure). `scripts/check-docs.sh` checks that every path, link,
   `zig build` step and `ryoku-shell` verb they mention exists. It takes the
   verbs from `ryoku-shell commands` (304 refs, PASS).
-- Roadmap tasks 1-36 are done.
+- `zig build test` runs every file with a `test` block (1231 tests): each is
+  listed in `src/test_modules.zig`, and `scripts/check-test-list.sh` (a step
+  of `zig build test`) fails the build when one is missing.
+- Roadmap tasks 1-37 are done. Next: task 38.
 
 ## Container
 
