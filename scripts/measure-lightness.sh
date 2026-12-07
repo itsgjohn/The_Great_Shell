@@ -9,6 +9,7 @@
 # With no preset, both are measured. Every run appends one raw line to the
 # results file; the table shows the median of each column per preset. Use
 # `-r` to split a long measurement over several commands, then `--table`.
+# MEASURE_MAPS=yes also writes the largest mappings to <results_file>.maps.
 # Release build recommended: zig build -Doptimize=ReleaseSafe.
 set -eu
 
@@ -22,6 +23,8 @@ fake_budget_seconds=20
 rig_slack_seconds=15
 rig_limit_extra_seconds=20
 kib_per_mib=1024
+# Mappings listed when MEASURE_MAPS=yes.
+mapping_lines=8
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 work_dir=
@@ -55,6 +58,15 @@ fd_count() {
 	find "/proc/$1/fd" -mindepth 1 2>/dev/null | wc -l
 }
 
+# Usage: write_largest_mappings pid file
+# Writes the mappings with the most Pss (KiB, name), to see what memory is.
+write_largest_mappings() {
+	awk '/^[0-9a-f]+-[0-9a-f]+ / { name = ($6 == "") ? "[anonymous]" : $6 }
+		/^Pss:/ { pss[name] += $2 }
+		END { for (name in pss) print pss[name], name }' "/proc/$1/smaps" |
+		sort -rn | head -n "$mapping_lines" >"$2"
+}
+
 # Runs inside the rig: fakes for ryoku, the daemon, settle, then the window.
 # Reads MEASURE_PRESET, MEASURE_OUT, MEASURE_SETTLE, MEASURE_WINDOW.
 measure_session() {
@@ -79,6 +91,9 @@ measure_session() {
 	ticks=$(($(cpu_ticks "$daemon_pid") - ticks_start))
 	voluntary=$(($(status_field "$daemon_pid" voluntary_ctxt_switches) - voluntary_start))
 	forced=$(($(status_field "$daemon_pid" nonvoluntary_ctxt_switches) - forced_start))
+	if [ "${MEASURE_MAPS:-}" = yes ]; then
+		write_largest_mappings "$daemon_pid" "$MEASURE_OUT.maps"
+	fi
 	# preset pss_start pss_end rss_end ticks voluntary forced fds threads
 	echo "$MEASURE_PRESET $pss_start $pss_end $rss_end $ticks $voluntary $forced $(fd_count "$daemon_pid") $(status_field "$daemon_pid" Threads)" >>"$MEASURE_OUT"
 }
@@ -129,7 +144,7 @@ run_one() {
 	rig_limit=$((rig_wait + rig_limit_extra_seconds))
 	XDG_CONFIG_HOME=$run_dir XDG_CACHE_HOME=$run_dir/cache XDG_STATE_HOME=$run_dir/state \
 		CHECK_DIR=$run_dir/extra CHECK_LOG=$run_dir/daemon.log CHECK_BUS_PIDS=$work_dir/bus.pids \
-		MEASURE_PRESET=$1 MEASURE_OUT=$2 MEASURE_SETTLE=$settle_seconds_arg MEASURE_WINDOW=$window_seconds_arg \
+		MEASURE_MAPS=${MEASURE_MAPS:-} MEASURE_PRESET=$1 MEASURE_OUT=$2 MEASURE_SETTLE=$settle_seconds_arg MEASURE_WINDOW=$window_seconds_arg \
 		"$script_dir/headless-run.sh" -o "$run_dir/shot.ppm" -w "$rig_wait" -t "$rig_limit" \
 		-- "$0" --session >"$run_dir/rig.log" 2>&1 || {
 		echo "rig failed for $1" >&2

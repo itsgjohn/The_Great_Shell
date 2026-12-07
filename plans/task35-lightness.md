@@ -26,11 +26,14 @@ Done means: `scripts/measure-lightness.sh` runs both presets and prints a table;
 
 ## Stage 1: Measurement script and first numbers
 Model: sonnet
-Status: pending
+Status: done
 Do: Write `scripts/measure-lightness.sh` (POSIX, reuses the preset check's fake setup) and run it for both presets in the release build. Record the raw medians in this plan's Notes, with a first guess at what dominates memory (`/proc/<pid>/smaps_rollup` and a look at the largest mappings in `/proc/<pid>/smaps` — summarise, never print the whole file) and what causes each wakeup (compare switches to the clock tick; for `ryoku`, try turning sections off one at a time to find the source).
 Context: See Shared context.
 Check: the script runs to the end for both presets and prints the table; no daemons left.
-Notes:
+Notes: `scripts/measure-lightness.sh` (new; `-n runs -d window -s settle -r results`, `--table`, `MEASURE_MAPS=yes` lists top mappings) and `scripts/preset-fakes.sh` (fake setup moved out of check-presets.sh, which still PASSes 30/30). Measured ReleaseSafe, container + headless sway, 120 s window, 10 s settle, 3 runs, medians:
+minimal: PSS 9.3 MiB, RSS 13.9, CPU 0.000 %, 3 wakeups/120 s (1.5/min), 9 fds, 1 thread, growth -2 KiB. Budgets all met.
+ryoku: PSS 14.4 MiB, RSS 25.9, CPU 0.008 % (0-1 tick), 4 wakeups/120 s (2/min), 35 fds, 2 threads, growth -69 KiB.
+Memory: minimal is binary 2.0 MiB, stack 1.3, heap 1.3, harfbuzz 0.65, freetype 0.4, NotoSans font 0.37, shm buffer 0.36. ryoku adds shm buffers (4.2 MiB) and heap 1.7; the 2nd thread is not yet identified (stage 2). Wakeups: both match the clock minute tick plus redraw (ryoku 2 ticks x 2); no other periodic wakeup seen, so section-by-section bisecting was not needed. No needs-replan.
 
 ## Stage 2: Fix offenders
 Model: opus
