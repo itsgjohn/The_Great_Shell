@@ -39,7 +39,7 @@ Notes:
 ## Stage 3: Docs and context
 Model: haiku
 Status: pending
-Do: Update `docs/architecture.md` sections 7 and 11 ("how to add a bar module" with the new file count) and context.md ("Next: task 42"). Run `zig fmt`, `shellcheck`, `zig build test`.
+Do: Update `docs/architecture.md` sections 7 and 11 ("how to add a bar module" with the new file count) and context.md ("Next: task 42"). Run `zig fmt`, `shellcheck -x scripts/*.sh scripts/*/*.sh`, `zig build test`.
 Context: See Shared context. Touch only those docs and this plan's Status/Notes.
 Check: all exit 0; `scripts/check-docs.sh` PASS.
 Notes:

@@ -64,8 +64,9 @@ Evidence: tests pass (zig build test), all 29 check scripts PASS; check-lock.sh 
 
 ## Stage 5: Docs and context
 Model: haiku
-Status: pending
-Do: (Replan after stage 3: the fd count did not drop, because only one keyboard could ever be open, so there was always at most one repeat timer; do not claim an fd saving in the docs.) Update `docs/architecture.md` sections 3, 8 and 11 ("how to add an overlay" lists the new, shorter file set) and context.md (Current state bullet; "Next: task 39"). Run `zig fmt`, `shellcheck`, `zig build test`.
+Status: done
+Do: (Replan after stage 3: the fd count did not drop, because only one keyboard could ever be open, so there was always at most one repeat timer; do not claim an fd saving in the docs.) Update `docs/architecture.md` sections 3, 8 and 11 ("how to add an overlay" lists the new, shorter file set) and context.md (Current state bullet; "Next: task 39"). Run `zig fmt`, `shellcheck -x scripts/*.sh scripts/*/*.sh`, `zig build test`.
 Context: See Shared context. Touch only those docs and this plan's Status/Notes.
 Check: all exit 0; `scripts/check-docs.sh` PASS.
-Notes:
+Notes: Docs done: architecture.md sections 3 (poll diagram, turn steps 2 and 4), 8 (overlay set owns all surfaces, input) and 11 (overlay steps 3 and 5 rewritten: members, overlay_routes.zig switches); context.md "Next: task 39" and the overlay bullet (includes controls_source idle inhibitor). Build, `zig build test`, `zig fmt --check`, check-docs (PASS, 305 refs) all exit 0. FAILED on `shellcheck scripts/*.sh` (exit 1): 20 findings (SC1091 "not following source", SC2034 unused variable) in scripts this stage does not touch: check-controls.sh (13), check-popouts.sh (4), check-wallpaper.sh (2), check-animation.sh (1). None of these scripts changed in this stage; fixing them means editing scripts, which is outside "touch only those docs". Logs deleted.
+Coordinator: the failure was the plan's `shellcheck` command missing `-x` (SC1091 on sourced helpers); `shellcheck -x scripts/*.sh scripts/*/*.sh` exits 0, so the stage is done. Plans 38-42 now use `-x`.

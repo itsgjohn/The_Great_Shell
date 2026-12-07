@@ -170,7 +170,7 @@ timeout passes. Everything the shell reacts to is an fd:
  signalfd (TERM/INT) ->|                             |
  daemon socket ------->|          poll()             |
  config watcher ------>|   (sleeps until one is      |
- key repeat timers --->|    ready or a timeout ends) |
+ key repeat timer  --->|    ready or a timeout ends) |
  optional sources ---->|                             |
    Mango, clock, tray, +--------------+--------------+
    system bus, audio,                 |
@@ -197,11 +197,15 @@ Some terms:
 
 1. `dispatchPending` runs the Wayland callbacks for events already read.
    Callbacks only queue input events; they do no work themselves.
-2. Pointer and key events are drained and handed to whoever owns the surface
-   under them (`handlePointer`, `handleKeys`).
+2. Pointer events go to `handlePointer`, which asks the overlay set who owns
+   the surface under the pointer. Keys are drained by the overlay set
+   (`drainKeys`) and each one goes to the source of the keyboard overlay that
+   holds the keyboard; the overlays that changed are then shown once.
 3. `bars.update()` repaints every surface marked as changed.
 4. `prepareRead` / `setPollFds` / `poll` / `readEvents`: this is libwayland's
-   safe way to read from the display fd while also waiting on other fds.
+   safe way to read from the display fd while also waiting on other fds. The
+   overlay set's one key-repeat timer is one of these fds, open only while a
+   keyboard overlay holds the keyboard.
 5. Ready fds are processed: a stop signal ends the loop, the socket answers
    one client, the watcher reloads the config, each source handles its own
    slots.
@@ -566,9 +570,14 @@ centre.
 
 ## 8. Overlays
 
-Every surface other than the bars is an *overlay*. The overlays live in
-[src/overlays/overlay_set.zig](../src/overlays/overlay_set.zig), one field
-each, owned by the bar set. Each feature has its own folder for its model
+Every surface other than the bars is an *overlay*. The overlay set
+([src/overlays/overlay_set.zig](../src/overlays/overlay_set.zig)), held by the
+bar set, owns all of them: one field each, and it alone creates and destroys
+their surfaces, opens their icon font, redraws them, runs the one key-repeat
+timer and hit-tests the pointer. A source hands it a view with
+`bars.showOverlay`; the source never touches a Wayland handle. A keyboard
+overlay is one that takes the keyboard while open ([GLOSSARY.md](../GLOSSARY.md)
+has the terms). Each feature has its own folder for its model
 (pure state, tested), layout, painter and panel (the surface), and a loop
 source in [src/loop/](../src/loop/) that joins it to the event loop. All are
 off by default; the opt-in key is given for each. When off, their IPC verbs
@@ -845,13 +854,19 @@ Say the new module is `weather`.
    a layout, a painter and a panel. The panel makes its `LayerSurface` and
    `BufferPair` on show and destroys them on hide.
 3. A field in [src/overlays/overlay_set.zig](../src/overlays/overlay_set.zig).
-   The panel's `show(screen, view)` takes a
+   The panel has the members the set calls: `deinit`, `markDirty`,
+   `frameCount`, `update`, `show(screen, view)`, `isSurface`,
+   `uses_own_icon_font` and `takes_keyboard`. The panel's `show` takes a
    [`Screen`](../src/overlays/overlay_screen.zig); the source calls
-   `bars.showOverlay(.NAME, view)`.
+   `bars.showOverlay(.NAME, view)`. Nothing else in the set is named per
+   overlay: the set's `inline for` loops reach the new field by itself.
 4. A loop source *src/loop/NAME_source.zig* and a field in `Sources`.
-5. If it takes the keyboard: a key-repeat slot and a `nextKey` drain in
-   [src/event_loop.zig](../src/event_loop.zig). If it takes clicks: a case in
-   `handlePointer`.
+5. Input, if it needs any: a keyboard overlay adds `keyboardInUse`, which
+   gives it the set's one key-repeat timer and the key drain; an overlay that
+   takes clicks adds `pointerInput`. Then add a case to the switches in
+   [src/loop/overlay_routes.zig](../src/loop/overlay_routes.zig) (`handleOverlayKey`,
+   `handlePointer`, `surfacesGone`). Those switches have no `else`, so the
+   compiler names each case you miss.
 6. IPC verbs: a `Command` in [src/ipc/protocol.zig](../src/ipc/protocol.zig)
    and its answer in [src/loop/client_requests.zig](../src/loop/client_requests.zig);
    reply `disabled` while it is off.

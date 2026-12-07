@@ -244,8 +244,12 @@ Ryoku shell.
   type, Backspace, Ctrl+U, Up/Down or Ctrl+P/N, Enter, Escape. IPC
   `launcher toggle|show|hide`. Config keys `max_results`, `terminal`, `width`.
   The search icon opens its own icon font if the bars have none. A surface
-  closed by the compositor marks the launcher closed. Overlays (notifications,
-  OSD, launcher) live in `src/overlays/overlay_set.zig`, owned by the bar set.
+  closed by the compositor marks the launcher closed. All overlays (the 14
+  surfaces, launcher included) live in `src/overlays/overlay_set.zig`, held by
+  the bar set. It owns their showing, input (one key-repeat timer, pointer
+  hit-tests) and lost surfaces; sources hand it a view. `src/loop/overlay_routes.zig`
+  sends keys and clicks to the sources. The idle inhibitor is in
+  `src/loop/controls_source.zig`.
   `scripts/check-launcher.sh` (27 PASS).
 - Power menu (opt-in `[power] enabled = false`; off means nothing is created,
   verbs reply `disabled`): `src/power/`. A centred overlay with Lock, Suspend,
@@ -419,7 +423,7 @@ Ryoku shell.
 - `zig build test` runs every file with a `test` block (1231 tests): each is
   listed in `src/test_modules.zig`, and `scripts/check-test-list.sh` (a step
   of `zig build test`) fails the build when one is missing.
-- Roadmap tasks 1-37 are done. Next: task 38.
+- Roadmap tasks 1-38 are done. Next: task 39.
 
 ## Container
 
