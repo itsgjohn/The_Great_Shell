@@ -1,0 +1,46 @@
+# Config keys described once, in the catalog (roadmap task 42)
+
+Goal: the settings catalog is the only place a simple config key's name, kind and range are written; apply reads it instead of hand-written `eql(key, "...")` branches.
+Done means: simple int/bool/enum/colour keys are applied from the catalog by plain runtime code; `schema.min_*`/`max_*` constants are gone; only special keys keep hand-written apply code; one table-driven round-trip test over the catalog; config behaviour (values, warnings) unchanged; docs and context.md updated.
+
+## Rules for every stage
+- Do only the stage you were given. Do not start another one.
+- Follow /work/CLAUDE.md. Use the words in /work/GLOSSARY.md.
+- Check your work as the stage's Check says.
+- On success: set the stage's Status to `done` and write 1-3 lines in Notes (what changed, which files).
+- On failure (the Check fails, or 3 attempts at the same problem fail): set Status to `failed (<your model>)` and write in Notes what you tried, the error, and your best guess at the cause.
+- If this stage shows later stages are wrong: write `needs replan` in Notes, with one line on why.
+- Your final reply is at most 5 lines: PASS or FAIL, what changed, and the evidence (a few log lines or a file path).
+
+## Shared context (all stages)
+- Zig 0.17.1 on PATH. Build/test: `cd /work && timeout 600 zig build > /work/.scratch/b.log 2>&1; tail /work/.scratch/b.log`, same for `zig build test`. Never print full logs. Wrap every run in `timeout`. Never run two `zig build` commands at once.
+- NO PERMISSION PROMPTS: every file, log, socket and test dir lives inside `/work` (scratch in `/work/.scratch/`, runtime dirs in `/work/.rt/`). Never read, write or delete under `/tmp`, `$HOME`, `/etc` or `/run`. Delete with literal `/work/...` paths and `rm -f`. Leave `/work/.rt` and `/work/.scratch` empty when done.
+- This is an architecture refactor from the 2026-12-07 review. Behaviour stays the same unless a stage says otherwise; prove it with the existing `scripts/check-*.sh` (all must PASS) plus new `test` blocks for every new module.
+- Read `docs/architecture.md` sections 3, 8 and 11 and `/work/GLOSSARY.md` first.
+- Decisions (review Q5, Q17): a plain runtime table, no comptime reflection over the schema (CLAUDE.md limits comptime). The catalog holds name, kind and range; the `Config` struct keeps types and defaults; presets stay hand-written `.conf` files. Hand-written apply stays for controls sections with list warnings, theme palette roles and paths.
+- Today: `src/config/apply.zig` `Section` enum L45-66 mirrors `Config`, 20-arm switch L92-113; `src/config/apply/*.zig` has ~80 key-name branches; `src/settings/catalog.zig` repeats ranges (e.g. L143-150). `settings/catalog_test.zig` catches drift after the fact.
+- The catalog needs a way to reach the `Config` field it describes without comptime field lookup by string: decide in stage 1 (e.g. a small setter per kind taking a pointer the catalog entry names) and write the choice in Notes.
+
+## Stage 1: Catalog-driven apply for one section
+Model: opus
+Status: pending
+Do: Before changing anything, record the parsed result and warnings for both presets and a test file with out-of-range and unknown values (`/work/.scratch/config-before.txt`, via an existing debug/dump path or a test). Make one section (e.g. `[bar]`) apply from the catalog; move its ranges into the catalog and delete its `min_*`/`max_*`.
+Context: See Shared context.
+Check: build + tests pass; the recorded results are identical after the change.
+Notes:
+
+## Stage 2: Remaining sections and the round-trip test
+Model: sonnet
+Status: pending
+Do: Move every other simple key the same way; keep hand-written apply only for the special keys listed above. Replace per-key rejected-value tests with one table-driven round trip over the catalog (each key: default, min, max, below min, above max, bad text).
+Context: See Shared context and stage 1 Notes.
+Check: build + tests pass; recorded results identical; all `scripts/check-*.sh` PASS.
+Notes:
+
+## Stage 3: Docs and context
+Model: haiku
+Status: pending
+Do: Update `docs/architecture.md` sections 4 and 11 ("how to add a config key") and context.md (Current state bullet; roadmap "Tasks 37-42 done"). Run `zig fmt`, `shellcheck`, `zig build test`.
+Context: See Shared context. Touch only those docs and this plan's Status/Notes.
+Check: all exit 0; `scripts/check-docs.sh` PASS.
+Notes:

@@ -65,6 +65,7 @@ Ryoku shell.
 | Testing | Headless sway + grim for screenshots; fake Mango socket replaying JSON in `zig build test` |
 | VM | None; no `/dev/kvm` |
 | CI | No workflow changes without permission |
+| Module depth | Overlays, IPC commands, cross-source requests, bar modules and config keys each have one owning module (tasks 37-42); vocabulary in `GLOSSARY.md` |
 
 ## Current state
 
@@ -505,6 +506,15 @@ after task 13 is opt-in through the config and off by default.
   34 Mango keybinds and session start
   35 Lightness check: memory and idle CPU of `minimal` vs `ryoku`
   36 Architecture doc
+- G Deepen modules (from the 2026-12-07 architecture review; plans in
+  `plans/task37-*.md` to `task42-*.md`, terms in `GLOSSARY.md`)
+  37 Checked test list (every test runs)
+  38 Overlay set owns every overlay (one key-repeat timer; lock closes
+     every keyboard overlay)
+  39 Commands: one module answers IPC verbs
+  40 Request router between sources
+  41 Bar modules own state, width and drawing
+  42 Config keys described once, in the catalog
 
 Left out: visualizer, game bar, AI "ask", phone link, stage, welcome
 wizard, keys cheatsheet, ryopin, the other 6 bar styles, Hub GPU/RGB/QMK/rice
