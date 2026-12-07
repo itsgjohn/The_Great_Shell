@@ -11,6 +11,7 @@ const BarSet = @import("../bar/bar_set.zig").BarSet;
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
 const launcher_module = @import("../launcher/launcher.zig");
 const Launcher = launcher_module.Launcher;
+const RequestRouter = @import("request_router.zig").RequestRouter;
 
 /// The launcher as a loop feature (see `sources.zig`).
 pub const LauncherFeature = struct {
@@ -41,6 +42,13 @@ pub const LauncherFeature = struct {
     pub fn surfaceGone(self: *LauncherFeature, bars: *BarSet) void {
         self.launcher.surfaceGone();
         self.show(bars);
+    }
+
+    /// Asks the clipboard to copy the calculator answer chosen since the
+    /// last call, if any. The text stays in the launcher until the next key.
+    pub fn leaveRequests(self: *LauncherFeature, router: *RequestRouter) void {
+        const text = self.launcher.takeCopyRequest() orelse return;
+        _ = router.push(.{ .copy_text = text });
     }
 
     /// Runs `verb` on the launcher (the `launcher` command).

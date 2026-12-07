@@ -24,6 +24,8 @@ pub const Request = union(enum) {
     control: control_action.Action,
     /// The control centre now needs these data readers open.
     controls_demand: Demand,
+    /// The open control centre wants what the data readers know now.
+    refresh_controls,
     /// Copy this text to the clipboard. The bytes belong to the sender and
     /// stay valid until the router has finished draining.
     copy_text: []const u8,

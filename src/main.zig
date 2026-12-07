@@ -149,6 +149,7 @@ fn runDaemon(io: std.Io, runtime_dir: ?[]const u8, environ: *const std.process.E
         .keyring = .{ .test_answer = keyring_source.testAnswerFrom(environ) },
         .polkit = polkit_source.environmentFrom(environ),
         .screenshot = .{ .home = environ.get(home_variable), .path = environ.get(path_variable) },
+        .config_file = store.filePath(),
     };
     return runShell(allocator, io, &server, &store, environment);
 }

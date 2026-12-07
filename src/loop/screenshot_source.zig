@@ -17,9 +17,8 @@ const protocol = @import("../ipc/protocol.zig");
 const poll_slot = @import("poll_slot.zig");
 const screenshot_tool = @import("../screenshot/screenshot_tool.zig");
 const image_selection = @import("../screenshot/image_selection.zig");
-const ClipboardSource = @import("clipboard_source.zig").ClipboardSource;
 const notification_source = @import("notification_source.zig");
-const NotificationSource = notification_source.NotificationSource;
+const RequestRouter = @import("request_router.zig").RequestRouter;
 const notification_module = @import("../notifications/notification.zig");
 const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
 const OverlayPointer = @import("../screenshot/screenshot_overlay.zig").PointerInput;
@@ -75,7 +74,7 @@ pub const ScreenshotSource = struct {
     environment: Environment,
     connection: ?*const Connection = null,
     settings: schema.Screenshot = .{},
-    /// Saved but not yet copied and announced; see `share`.
+    /// Saved but not yet copied and announced; see `leaveRequests`.
     pending: ?screenshot_tool.Saved = null,
     /// The clipboard copy while the clipboard history is off.
     selection: image_selection.ImageSelection,
@@ -130,7 +129,8 @@ pub const ScreenshotSource = struct {
     }
 
     /// Takes the pastes of the tool's own selection asked for meanwhile.
-    pub fn followCompositor(self: *ScreenshotSource) void {
+    /// Nothing here is on the bars.
+    pub fn followCompositor(self: *ScreenshotSource, _: *BarSet) void {
         self.selection.followCompositor();
     }
 
@@ -146,7 +146,7 @@ pub const ScreenshotSource = struct {
         return self.saveNow(words.output, focused);
     }
 
-    // Captures and saves an output with no UI; the picture waits for `share`.
+    // Captures and saves an output with no UI; the picture waits for `leaveRequests`.
     fn saveNow(self: *ScreenshotSource, wanted: ?[]const u8, focused: ?[]const u8) []const u8 {
         const connection = self.connection orelse return unsupported_reply;
         const capture_protocol = screen_capture.availableProtocol(connection) orelse return unsupported_reply;
@@ -253,19 +253,29 @@ pub const ScreenshotSource = struct {
         self.pending = saved;
     }
 
-    /// Copies and announces the picture saved last, as the settings ask,
-    /// then frees it. Does nothing when no picture waits.
-    pub fn share(self: *ScreenshotSource, clipboard: *ClipboardSource, notifications: *NotificationSource) void {
-        var saved = self.pending orelse return;
-        self.pending = null;
-        defer saved.deinit(self.allocator);
-        if (self.settings.copy) self.copy(clipboard, saved.png);
-        if (self.settings.notify) self.announce(notifications, &saved);
+    /// Asks for the picture saved last to be copied and announced, while
+    /// one waits.
+    pub fn leaveRequests(self: *const ScreenshotSource, router: *RequestRouter) void {
+        if (self.pending == null) return;
+        _ = router.push(.screenshot_saved);
     }
 
-    // Through the clipboard history when it takes the picture, else alone.
-    fn copy(self: *ScreenshotSource, clipboard: *ClipboardSource, png: []const u8) void {
-        if (!clipboard.copyImage(png)) {
+    /// The picture saved last and not yet shared, or null. Borrowed until
+    /// `forgetSaved`.
+    pub fn savedPicture(self: *const ScreenshotSource) ?*const screenshot_tool.Saved {
+        return if (self.pending) |*saved| saved else null;
+    }
+
+    /// Frees the picture saved last, once it was shared.
+    pub fn forgetSaved(self: *ScreenshotSource) void {
+        if (self.pending) |*saved| saved.deinit(self.allocator);
+        self.pending = null;
+    }
+
+    /// Finishes copying `png`: when the clipboard history did not take it,
+    /// the tool offers it as a selection of its own.
+    pub fn finishCopy(self: *ScreenshotSource, png: []const u8, taken_by_history: bool) void {
+        if (!taken_by_history) {
             const connection = self.connection orelse return;
             self.selection.offer(connection, png) catch |err| {
                 log.warn("screenshot: cannot copy: {s}", .{@errorName(err)});
@@ -275,15 +285,24 @@ pub const ScreenshotSource = struct {
         log.info("screenshot: copied", .{});
     }
 
-    fn announce(self: *ScreenshotSource, notifications: *NotificationSource, saved: *const screenshot_tool.Saved) void {
+    /// The notification that announces `saved`, with the folder its "Open
+    /// folder" action opens (null when no program can open it). Borrows
+    /// from `saved`.
+    pub fn announcement(self: *const ScreenshotSource, saved: *const screenshot_tool.Saved) Announcement {
         var notification = notification_module.Notification{};
         notification.app_name = .of(notification_app);
         notification.summary = .of(notification_summary);
         notification.body = .of(saved.fileName());
         const can_open = programInPath(self.environment.path, folder_opener);
         if (can_open) notification.addAction(notification_source.open_folder_action, open_folder_label);
-        _ = notifications.postInternal(notification, if (can_open) saved.directory() else null);
+        return .{ .notification = notification, .folder = if (can_open) saved.directory() else null };
     }
+};
+
+/// A saved picture's notification and the folder its action opens.
+pub const Announcement = struct {
+    notification: notification_module.Notification,
+    folder: ?[]const u8,
 };
 
 /// True when `name` is an executable file in one of `path`'s folders.

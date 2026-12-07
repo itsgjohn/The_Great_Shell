@@ -2,16 +2,19 @@
 //! The shell's main loop: it waits for the compositor, a client, a config
 //! file change, a request to stop or one of the optional sources (Mango, the
 //! clock, the tray, ... see `loop/sources.zig`), and redraws the bars when the
-//! compositor asks. Clicks on tags and tray icons go to Mango and the tray;
-//! hovers and clicks on popout triggers open their cards. Keys, pointer
-//! input on overlays and closed overlay surfaces come from the overlay set
-//! and go to the sources that own them (`loop/overlay_routes.zig`).
+//! compositor asks. Pointer input on the bars goes to the sources that own
+//! what was hit (`loop/pointer_routes.zig`). Keys, pointer input on overlays
+//! and closed overlay surfaces come from the overlay set and go to the
+//! sources that own them (`loop/overlay_routes.zig`). What sources ask of
+//! each other goes through the request router once per turn
+//! (`loop/request_delivery.zig`); this file names no source.
 
 const std = @import("std");
 const linux = std.os.linux;
 const posix = std.posix;
 const Connection = @import("wayland/connection.zig").Connection;
 const BarSet = @import("bar/bar_set.zig").BarSet;
+const schema = @import("config/schema.zig");
 const ConfigStore = @import("config/config_store.zig").ConfigStore;
 const ConfigWatcher = @import("config/config_watcher.zig").ConfigWatcher;
 const Server = @import("ipc/server.zig").Server;
@@ -20,7 +23,10 @@ const sources_module = @import("loop/sources.zig");
 const Sources = sources_module.Sources;
 const client_requests = @import("loop/client_requests.zig");
 const OverlayRoutes = @import("loop/overlay_routes.zig").OverlayRoutes;
+const pointer_routes = @import("loop/pointer_routes.zig");
 const stop_signals = @import("loop/stop_signals.zig");
+const RequestRouter = @import("loop/request_router.zig").RequestRouter;
+const RequestDelivery = @import("loop/request_delivery.zig").RequestDelivery;
 
 /// Why the loop ended without an error.
 pub const StopReason = enum {
@@ -68,11 +74,7 @@ pub fn run(
     defer if (watcher) |*open_watcher| open_watcher.deinit();
 
     var sources = Sources.init(io, allocator, environment);
-    sources.clipboard.attach(connection);
-    sources.dock.attach(connection);
-    sources.screenshot.attach(connection);
-    sources.controls.attach(connection);
-    sources.settings.attachFile(store.filePath());
+    sources.attach(connection);
     sources.sync(&store.config);
     defer sources.close();
     sources.show(bars);
@@ -84,21 +86,17 @@ pub fn run(
     if (watcher) |open_watcher| poll_fds[watcher_index].fd = open_watcher.fd();
     const source_slots = poll_fds[first_source_index..];
     const routes: OverlayRoutes = .{ .sources = &sources, .bars = bars };
+    // Lives as long as the loop, so a limit it hits is logged only once.
+    var router = RequestRouter{};
     while (true) {
         try connection.dispatchPending();
-        sources.clipboard.followCompositor();
-        sources.dock.followCompositor(bars);
-        handlePointer(connection, bars, &sources, routes);
+        sources.followCompositor(bars);
+        pointer_routes.handlePointer(connection, routes);
         // Keys first change their overlays, which are then shown once each.
         routes.showChanged(bars.overlays.drainKeys(routes));
-        sources.clipboard.copyCalcResult(sources.launcher.launcher.takeCopyRequest());
-        sources.followControls(bars, &store.config);
-        sources.followPowerMenu(bars);
-        sources.followScreenshot();
-        if (sources.prompt.follow(&sources.polkit, &sources.keyring)) sources.prompt.show(bars);
-        while (bars.overlays.lock.takeEvent()) |event| sources.lock.compositorSaid(event, bars);
+        routeRequests(&router, &sources, bars, &store.config);
         try bars.update();
-        try sources.controls.drawIdleInhibitor();
+        try sources.drawOwnSurfaces();
         routes.surfacesGone(bars.overlays.takeLost());
         if (bars.allGone()) return .all_bars_closed;
 
@@ -131,39 +129,12 @@ pub fn run(
     }
 }
 
-// Drains the pointer events the last dispatch queued: a click on a tag
-// switches to it, a click or scroll on a tray icon goes to its item,
-// hovers and clicks open, pin and close popouts, and input on an overlay
-// goes to its source. The card then matches.
-fn handlePointer(connection: *Connection, bars: *BarSet, sources: *Sources, routes: OverlayRoutes) void {
-    while (connection.nextPointerEvent()) |event| {
-        const result = bars.handlePointer(event);
-        sources.popout.pointerOver(bars.popoutTarget());
-        if (result.pressed_bar) sources.popout.closePopout();
-        const action = result.action orelse continue;
-        switch (action) {
-            .switch_tag => |tag_number| sources.mango.switchTag(tag_number),
-            .tray_item => |request| sources.tray.send(request.index, request.action),
-            .popout_trigger => |trigger| sources.popout.pressTrigger(trigger),
-            .toggle_controls => {
-                _ = sources.controls.command(.toggle);
-                sources.controls.show(bars);
-            },
-            .overlay => |input| routes.handlePointer(input),
-            .popout => |card_action| switch (card_action) {
-                .close => sources.popout.closePopout(),
-                .set_volume => |percent| sources.audio.setVolume(percent),
-                .toggle_mute => sources.audio.toggleMute(),
-                .set_default_sink => |index| sources.audio.setDefaultSink(index),
-                .set_wifi => |on| sources.system.setWifiEnabled(on),
-                .join_access_point => |index| sources.system.activateAccessPoint(index),
-                .set_bluetooth_power => |on| sources.system.setBluetoothPower(on),
-                .toggle_bluetooth_device => |index| sources.system.toggleBluetoothDevice(index),
-                .music => |control| sources.music.send(control),
-            },
-        }
-    }
-    sources.popout.show(bars);
+// Delivers what the sources asked of each other since the last turn.
+fn routeRequests(router: *RequestRouter, sources: *Sources, bars: *BarSet, config: *const schema.Config) void {
+    sources.leaveRequests(router);
+    var delivery = RequestDelivery{ .sources = sources, .config = config };
+    router.drain(&delivery);
+    delivery.finish(bars);
 }
 
 // Must follow a successful `prepareRead`, which this always completes with

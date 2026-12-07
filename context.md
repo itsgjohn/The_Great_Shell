@@ -305,7 +305,7 @@ Ryoku shell.
   reusing popout row code), media (hidden with no player), notifications
   (newest rows, click acts or dismisses, Clear all). Readers (system bus,
   PipeWire, MPRIS, brightness) are opened with the panel through
-  `Sources.followControls` and shared with bar modules, not duplicated.
+  a `controls_demand` request (`request_delivery.zig`) and shared with bar modules, not duplicated.
   Bar module `controls`; IPC `controls toggle|show|hide`. Sliders set on
   click or keys, no drag. `scripts/check-controls.sh` runs it headless.
 - Foreign toplevels (`src/wayland/foreign_toplevel.zig`): binds
@@ -360,7 +360,7 @@ Ryoku shell.
   and never logged. Debug-only test hook `RYOKU_TEST_KEYRING_ANSWER`. Test
   fake: `zig build fake-keyring-client <expected> [password|confirm]`.
 - Prompt surface (`src/prompt/`, shared by both backends, joined by
-  `src/loop/prompt_feature.zig`): a card with the password field
+  `src/loop/prompt_source.zig`): a card with the password field
   (`src/password_field/`), Return submits, Escape and backdrop click cancel.
   `scripts/check-prompts.sh` (34 PASS) runs both backends headless against the
   fakes.

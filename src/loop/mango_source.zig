@@ -12,6 +12,7 @@ const MangoWatcher = mango_watcher.MangoWatcher;
 const mango_socket = @import("../mango/mango_socket.zig");
 const poll_slot = @import("poll_slot.zig");
 const MangoState = @import("../mango/mango_state.zig").MangoState;
+const RequestRouter = @import("request_router.zig").RequestRouter;
 
 /// Mango as a loop source (see `sources.zig` for the shape).
 pub const MangoSource = struct {
@@ -24,7 +25,7 @@ pub const MangoSource = struct {
     /// Mango's socket, null when Mango did not say.
     path: ?[]const u8,
     watcher: ?MangoWatcher = null,
-    /// Set when a watch line arrived; the overview clears it to refresh.
+    /// Set when a watch line arrived, until `leaveRequests` says so.
     state_changed: bool = false,
 
     /// A closed source; `sync` opens it when the config wants Mango.
@@ -82,6 +83,13 @@ pub const MangoSource = struct {
     pub fn show(self: *const MangoSource, bars: *BarSet) void {
         const watcher = if (self.watcher) |*open_watcher| open_watcher else return bars.showMango(null);
         bars.showMango(&watcher.state);
+    }
+
+    /// Tells the others (an open overview) that the tags or windows changed.
+    pub fn leaveRequests(self: *MangoSource, router: *RequestRouter) void {
+        if (!self.state_changed) return;
+        self.state_changed = false;
+        _ = router.push(.windows_changed);
     }
 
     /// The followed Mango state, or null while Mango is not watched.

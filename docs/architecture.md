@@ -646,7 +646,7 @@ side panel with sections (header, quick toggles, volume and brightness sliders,
 Wi-Fi and Bluetooth lists, media, notifications) in the order `sections` lists.
 It reuses the bar's readers instead of opening its own:
 [src/controls/reader_demand.zig](../src/controls/reader_demand.zig) works out
-which readers an open panel needs, and `Sources.followControls` opens them.
+which readers an open panel needs, and a `controls_demand` request through the request router opens them.
 
 **Dock** (`[dock] enabled`), [src/dock/](../src/dock/). Pinned apps then running
 ones, from the foreign-toplevel protocol; windows matched to desktop files by
@@ -664,7 +664,7 @@ writes the colours file the theme watches.
 **Prompts** (`[polkit] enabled`, `[keyring] enabled`), [src/prompt/](../src/prompt/)
 and [src/password_field/](../src/password_field/). One password card shared by
 the polkit agent and the keyring prompter (section 9), joined to the loop by
-[src/loop/prompt_feature.zig](../src/loop/prompt_feature.zig).
+[src/loop/prompt_source.zig](../src/loop/prompt_source.zig).
 
 **Screenshot** (`[screenshot] enabled`), [src/screenshot/](../src/screenshot/).
 Captures every output into memory first, then shows a frozen, dimmed overlay to

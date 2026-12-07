@@ -2,10 +2,10 @@
 //! The optional sources and features the loop follows, kept in one table so
 //! the loop handles them all the same way. Sources (Mango, the clock, the
 //! tray, the system-bus indicators, audio, music, the OSD, notifications, the
-//! polkit agent, the keyring prompter, the popouts, the lock screen, the
-//! clipboard, the palette file, the wallpaper, the screenshot tool) have
-//! file descriptors to poll. Features (the launcher, the power menu, the
-//! control centre, the overview, the settings window, the password prompt)
+//! password prompt with its polkit agent and keyring prompter, the popouts,
+//! the lock screen, the clipboard, the palette file, the wallpaper, the
+//! screenshot tool) have file descriptors to poll. Features (the launcher,
+//! the power menu, the control centre, the overview, the settings window)
 //! have nothing to poll: they only answer commands, keys and clicks.
 //!
 //! Every source is a struct in its own file with:
@@ -18,11 +18,21 @@
 //!                            should be shown its state again,
 //!   `show(bars)`           - hand its state to the bars.
 //! A feature has only `sync`, `close` and `show`: it has no `slot_count`,
-//! `setPollFds` or `process`, and the table skips those for it. Adding a
-//! source or feature means writing that file and adding a field to `Sources`.
+//! `setPollFds` or `process`, and the table skips those for it. Either may
+//! also have, and the table calls them only where they exist:
+//!   `attach(connection)`     - keep the compositor connection, before the
+//!                              first `sync`,
+//!   `followCompositor(bars)` - take what the compositor said since the
+//!                              last turn,
+//!   `leaveRequests(router)`  - leave requests for other sources (see
+//!                              request_delivery.zig); sources never call
+//!                              each other.
+//! Adding a source or feature means writing that file and adding a field
+//! to `Sources`.
 
 const std = @import("std");
 const posix = std.posix;
+const Connection = @import("../wayland/connection.zig").Connection;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
 const poll_slot = @import("poll_slot.zig");
@@ -37,7 +47,7 @@ const NotificationSource = @import("notification_source.zig").NotificationSource
 const keyring_source = @import("keyring_source.zig");
 const polkit_source = @import("polkit_source.zig");
 const OverlayRoutes = @import("overlay_routes.zig").OverlayRoutes;
-const PromptFeature = @import("prompt_feature.zig").PromptFeature;
+const PromptSource = @import("prompt_source.zig").PromptSource;
 const OsdSource = @import("osd_source.zig").OsdSource;
 const LauncherFeature = @import("launcher_feature.zig").LauncherFeature;
 const PowerFeature = @import("power_feature.zig").PowerFeature;
@@ -56,13 +66,7 @@ const screenshot_source = @import("screenshot_source.zig");
 const wallpaper_state = @import("../wallpaper/wallpaper_state.zig");
 const colors_path = @import("../theme_file/colors_path.zig");
 const tray_service = @import("../tray/tray_service.zig");
-const Demand = @import("../controls/reader_demand.zig").Demand;
-const panel_data = @import("../controls/panel_data.zig");
-const ControlAction = @import("../controls/control_action.zig").Action;
-
-fn logToggle(name: []const u8, on: bool) void {
-    std.log.info("controls: toggle {s} {s}", .{ name, if (on) "on" else "off" });
-}
+const RequestRouter = @import("request_router.zig").RequestRouter;
 
 /// What the sources learnt from the shell's environment at start.
 pub const Environment = struct {
@@ -86,6 +90,9 @@ pub const Environment = struct {
     polkit: polkit_source.Environment = .{},
     /// Where screenshots go and whether "Open folder" can work.
     screenshot: screenshot_source.Environment = .{},
+    /// The config file the settings window writes; null when there is
+    /// none. Must outlive the sources.
+    config_file: ?[]const u8 = null,
 };
 
 // The screenshot tool also needs Mango's socket, for window mode.
@@ -104,10 +111,7 @@ pub const Sources = struct {
     audio: AudioSource,
     music: MusicSource,
     notifications: NotificationSource,
-    keyring: keyring_source.KeyringSource,
-    polkit: polkit_source.PolkitSource,
-    /// The password card for the two above; keep it after them.
-    prompt: PromptFeature,
+    prompt: PromptSource,
     popout: PopoutSource,
     osd: OsdSource,
     launcher: LauncherFeature,
@@ -161,9 +165,7 @@ pub const Sources = struct {
             .audio = .{},
             .music = MusicSource.init(allocator),
             .notifications = NotificationSource.init(io, allocator, environment.tray),
-            .keyring = keyring_source.KeyringSource.init(io, allocator, environment.keyring),
-            .polkit = polkit_source.PolkitSource.init(allocator, environment.polkit),
-            .prompt = .{},
+            .prompt = PromptSource.init(io, allocator, environment.polkit, environment.keyring),
             .popout = .{},
             .osd = OsdSource.init(io),
             .launcher = LauncherFeature.init(io, allocator, environment.launcher),
@@ -176,8 +178,32 @@ pub const Sources = struct {
             .theme = ThemeSource.init(io, allocator, environment.theme),
             .wallpaper = WallpaperSource.init(io, allocator, environment.wallpaper, environment.theme),
             .screenshot = screenshot_source.ScreenshotSource.init(io, allocator, screenshotEnvironment(environment)),
-            .settings = SettingsFeature.init(io, allocator),
+            .settings = SettingsFeature.init(io, allocator, environment.config_file),
         };
+    }
+
+    /// Gives the compositor connection to the sources that use it; call
+    /// before the first `sync`. `connection` must outlive the sources.
+    pub fn attach(self: *Sources, connection: *Connection) void {
+        inline for (field_names) |name| {
+            if (comptime !@hasDecl(@FieldType(Sources, name), "attach")) continue;
+            @field(self, name).attach(connection);
+        }
+    }
+
+    /// Lets the sources that follow the compositor take what it said since
+    /// the last turn.
+    pub fn followCompositor(self: *Sources, bars: *BarSet) void {
+        inline for (field_names) |name| {
+            if (comptime !@hasDecl(@FieldType(Sources, name), "followCompositor")) continue;
+            @field(self, name).followCompositor(bars);
+        }
+    }
+
+    /// Draws the surfaces sources own outside the bars and overlays: the
+    /// control centre's idle inhibitor. Call after the bars were drawn.
+    pub fn drawOwnSurfaces(self: *Sources) !void {
+        try self.controls.drawIdleInhibitor();
     }
 
     /// Opens or closes every source to match `config`.
@@ -212,15 +238,14 @@ pub const Sources = struct {
             if (@field(self, name).process(own_slots)) @field(self, name).show(bars);
         }
         if (self.controls.refreshUptimeWhenDue()) self.controls.show(bars);
-        // The audio source runs before the OSD, which needs what it saw.
-        if (self.audio.level_changed) {
-            self.audio.level_changed = false;
-            if (self.osd.observeVolume(self.audio.reading)) self.osd.show(bars);
-        }
-        // An open overview lists the windows again when Mango's tags change.
-        if (self.mango.state_changed) {
-            self.mango.state_changed = false;
-            if (self.overview.refresh(self.mango.watchedState())) self.overview.show(bars);
+    }
+
+    /// Lets every source that asks others for something leave its requests
+    /// in `router`; the request router delivers them (request_delivery.zig).
+    pub fn leaveRequests(self: *Sources, router: *RequestRouter) void {
+        inline for (field_names) |name| {
+            if (comptime !@hasDecl(@FieldType(Sources, name), "leaveRequests")) continue;
+            @field(self, name).leaveRequests(router);
         }
     }
 
@@ -231,104 +256,6 @@ pub const Sources = struct {
         const routes = OverlayRoutes{ .sources = self, .bars = bars };
         routes.surfacesGone(bars.closeKeyboardOverlays());
         return self.lock.lock(bars);
-    }
-
-    /// Passes on what the power menu asked of the lock screen, if anything.
-    /// With `lock_before_suspend` the suspend waits for the lock, or runs at
-    /// once when the lock cannot start.
-    pub fn followPowerMenu(self: *Sources, bars: *BarSet) void {
-        const request = self.power.takeLockRequest() orelse return;
-        if (request == .lock_then_suspend) self.lock.suspendWhenLocked();
-        _ = self.lockScreen(bars);
-        if (self.lock.isActive()) return;
-        if (request == .lock_then_suspend) power_actions.suspendSession();
-        self.lock.suspend_once_locked = false;
-    }
-
-    /// Carries out what the control centre asked for: the power menu (the
-    /// panel has closed already), its controls' requests, and the data
-    /// readers it needs while open, which the sources that own them open or
-    /// close. While open it also hands the panel what the readers know now.
-    /// `config` is the current config the readers also follow.
-    pub fn followControls(self: *Sources, bars: *BarSet, config: *const schema.Config) void {
-        if (self.controls.takePowerMenuRequest()) {
-            _ = self.power.command(.show);
-            self.power.show(bars);
-        }
-        if (self.controls.takeSettingsRequest()) {
-            self.settings.open();
-            self.settings.show(bars);
-        }
-        while (self.controls.nextAction()) |action| self.carryOutControl(action, config);
-        if (self.controls.takeDemandChange()) |demand| self.shareDemand(demand, bars, config);
-        if (!self.controls.isOpen()) return;
-        if (self.controls.setData(self.controlsData())) self.controls.show(bars);
-    }
-
-    // Opens or closes the readers the open panel needs.
-    fn shareDemand(self: *Sources, demand: Demand, bars: *BarSet, config: *const schema.Config) void {
-        self.system.wantForControls(demand, config);
-        self.audio.wantForControls(demand.audio, config);
-        self.music.wantForControls(demand.music, config);
-        self.osd.wantForControls(demand.brightness, config);
-        self.system.show(bars);
-        self.audio.show(bars);
-        self.music.show(bars);
-        self.osd.show(bars);
-    }
-
-    // What the readers know that the panel's sections show.
-    fn controlsData(self: *Sources) panel_data.Data {
-        var data = panel_data.Data{};
-        self.system.fillControlsData(&data);
-        self.notifications.fillControlsData(&data.notifications);
-        data.audio = self.audio.reading;
-        data.brightness = self.osd.brightness_percent;
-        data.music = self.music.currentReading();
-        const wants_idle = self.controls.centre.settings.toggles.contains(.idle_inhibit);
-        data.idle_inhibit_available = wants_idle and self.controls.idleInhibitAvailable();
-        data.idle_inhibit_on = self.controls.idleInhibited();
-        return data;
-    }
-
-    // Hands one request from a control to the source that owns the thing.
-    fn carryOutControl(self: *Sources, action: ControlAction, config: *const schema.Config) void {
-        switch (action) {
-            .set_wifi => |on| {
-                logToggle("wifi", on);
-                self.system.setWifiEnabled(on);
-            },
-            .set_bluetooth => |on| {
-                logToggle("bluetooth", on);
-                self.system.setBluetoothPower(on);
-            },
-            .set_dnd => |on| {
-                logToggle("dnd", on);
-                self.notifications.setDnd(on);
-            },
-            .set_idle_inhibit => |on| {
-                logToggle("idle_inhibit", on);
-                self.controls.setIdleInhibit(on);
-            },
-            .set_volume => |percent| {
-                std.log.info("controls: set volume {d}", .{percent});
-                self.audio.setVolume(percent);
-            },
-            .toggle_mute => self.audio.toggleMute(),
-            .set_brightness => |percent| self.controls.setBrightness(&config.osd, percent),
-            .join_access_point => |index| self.system.activateAccessPoint(index),
-            .toggle_bluetooth_device => |index| self.system.toggleBluetoothDevice(index),
-            .music => |control| self.music.send(control),
-            .pick_notification => |id| self.notifications.pickFromHistory(id),
-            .clear_notifications => self.notifications.clearHistory(),
-        }
-    }
-
-    /// Serves pastes of a screenshot, then copies and announces one that
-    /// was just saved.
-    pub fn followScreenshot(self: *Sources) void {
-        self.screenshot.followCompositor();
-        self.screenshot.share(&self.clipboard, &self.notifications);
     }
 
     /// Shows the bars every source's state, as rebuilt bars start empty.

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Joins the prompt card to the two things that ask for a password: the
-//! polkit agent and the keyring prompter. It polls nothing. Each loop
-//! turn `follow` looks at what the backends wait for and shows the card for
-//! it (polkit first); keys and clicks on the card are turned into answers
-//! (`handleKey`, `handlePress`) that go back to the backend that asked. The
-//! typed password lives only in the card's state and is wiped as soon as it
-//! is sent. Nothing here logs a password.
+//! The prompt card and the two things that ask for a password, which it
+//! owns: the polkit agent and the keyring prompter. It polls their buses;
+//! after they did their work, `follow` looks at what they wait for and
+//! shows the card for it (polkit first). Keys and clicks on the card are
+//! turned into answers (`handleKey`, `handlePress`) that go back to the
+//! backend that asked. The typed password lives only in the card's state
+//! and is wiped as soon as it is sent. Nothing here logs a password.
 
 const std = @import("std");
+const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
 const BoundedText = @import("../notifications/bounded_text.zig").BoundedText;
@@ -18,8 +19,11 @@ const prompt_painter = @import("../prompt/prompt_painter.zig");
 const prompt_props = @import("../keyring/prompt_props.zig");
 const polkit_agent = @import("../polkit/agent.zig");
 const keyring_prompter = @import("../keyring/prompter.zig");
-const PolkitSource = @import("polkit_source.zig").PolkitSource;
-const KeyringSource = @import("keyring_source.zig").KeyringSource;
+const poll_slot = @import("poll_slot.zig");
+const polkit_source = @import("polkit_source.zig");
+const PolkitSource = polkit_source.PolkitSource;
+const keyring_source = @import("keyring_source.zig");
+const KeyringSource = keyring_source.KeyringSource;
 
 const log = std.log.scoped(.prompt);
 
@@ -50,8 +54,13 @@ const Texts = struct {
     }
 };
 
-/// The prompt card as a loop feature (see `sources.zig`).
-pub const PromptFeature = struct {
+/// The prompt card and its backends as a loop source (see `sources.zig`).
+pub const PromptSource = struct {
+    /// Poll slots this source needs: the polkit agent's, then the keyring's.
+    pub const slot_count = PolkitSource.slot_count + KeyringSource.slot_count;
+
+    polkit: PolkitSource,
+    keyring: KeyringSource,
     owner: Owner = .none,
     /// The backend's serial of the prompt shown, to tell a new prompt from
     /// the same one changing.
@@ -59,22 +68,56 @@ pub const PromptFeature = struct {
     state: prompt_state.State = .{},
     texts: Texts = .{},
 
-    /// Nothing to set up: the card follows the backends, not the config.
-    pub fn sync(_: *PromptFeature, _: *const schema.Config) void {}
+    /// Both backends closed; `sync` opens the ones the config enables.
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, polkit: polkit_source.Environment, keyring: keyring_source.Environment) PromptSource {
+        return .{
+            .polkit = PolkitSource.init(allocator, polkit),
+            .keyring = KeyringSource.init(io, allocator, keyring),
+        };
+    }
 
-    /// Forgets the prompt and wipes what was typed.
-    pub fn close(self: *PromptFeature) void {
+    /// Opens or closes the backends to match `config`; the card follows,
+    /// so a closed backend takes its prompt away.
+    pub fn sync(self: *PromptSource, config: *const schema.Config) void {
+        self.polkit.sync(config);
+        self.keyring.sync(config);
+        _ = self.follow();
+    }
+
+    /// Stops both backends, forgets the prompt and wipes what was typed.
+    pub fn close(self: *PromptSource) void {
+        self.polkit.close();
+        self.keyring.close();
+        self.forget();
+    }
+
+    fn forget(self: *PromptSource) void {
         self.owner = .none;
         self.state.wipe();
     }
 
+    /// Fills the backends' slots and returns the shorter of their timeouts.
+    pub fn setPollFds(self: *PromptSource, slots: *[slot_count]posix.pollfd) i32 {
+        const polkit_timeout = self.polkit.setPollFds(slots[0..PolkitSource.slot_count]);
+        const keyring_timeout = self.keyring.setPollFds(slots[PolkitSource.slot_count..]);
+        return poll_slot.shorterTimeout(polkit_timeout, keyring_timeout);
+    }
+
+    /// Lets the backends handle their buses, then follows what they wait
+    /// for. True when the card must be shown again.
+    pub fn process(self: *PromptSource, slots: *const [slot_count]posix.pollfd) bool {
+        _ = self.polkit.process(slots[0..PolkitSource.slot_count]);
+        _ = self.keyring.process(slots[PolkitSource.slot_count..]);
+        return self.follow();
+    }
+
     /// Hands the panel what the card shows (nothing while no one asks).
-    pub fn show(self: *const PromptFeature, bars: *BarSet) void {
+    pub fn show(self: *const PromptSource, bars: *BarSet) void {
         bars.showOverlay(.prompt, self.view());
     }
 
     /// What the card shows, or null while no one asks. Borrows from `self`.
-    pub fn view(self: *const PromptFeature) ?prompt_painter.View {
+    pub fn view(self: *const PromptSource) ?prompt_painter.View {
         if (self.owner == .none) return null;
         return .{
             .title = self.texts.title.slice(),
@@ -91,21 +134,21 @@ pub const PromptFeature = struct {
         };
     }
 
-    /// Looks at what the backends wait for and updates the card to match.
-    /// True when the card must be shown again.
-    pub fn follow(self: *PromptFeature, polkit: *PolkitSource, keyring: *KeyringSource) bool {
-        if (polkit.agent) |agent| {
+    // Looks at what the backends wait for and updates the card to match.
+    // True when the card must be shown again.
+    fn follow(self: *PromptSource) bool {
+        if (self.polkit.agent) |agent| {
             if (agent.activePrompt()) |prompt| return self.adoptPolkit(prompt);
         }
-        if (keyring.prompter) |prompter| {
+        if (self.keyring.prompter) |prompter| {
             if (prompter.activePrompt()) |prompt| return self.adoptKeyring(prompt);
         }
         if (self.owner == .none) return false;
-        self.close();
+        self.forget();
         return true;
     }
 
-    fn adoptPolkit(self: *PromptFeature, prompt: polkit_agent.ActivePrompt) bool {
+    fn adoptPolkit(self: *PromptSource, prompt: polkit_agent.ActivePrompt) bool {
         var texts = Texts{};
         texts.title = Text.of(polkit_title);
         texts.message = Text.of(prompt.message);
@@ -116,7 +159,7 @@ pub const PromptFeature = struct {
         return self.adopt(.polkit, prompt.serial, .password, false, texts);
     }
 
-    fn adoptKeyring(self: *PromptFeature, prompt: keyring_prompter.ActivePrompt) bool {
+    fn adoptKeyring(self: *PromptSource, prompt: keyring_prompter.ActivePrompt) bool {
         const props = prompt.props;
         var texts = Texts{};
         texts.title = Text.of(if (props.title.len > 0) props.title.slice() else keyring_title);
@@ -135,7 +178,7 @@ pub const PromptFeature = struct {
 
     // Shows `texts` for a prompt of `owner`. A different prompt starts with
     // empty fields. True when anything shown changed.
-    fn adopt(self: *PromptFeature, owner: Owner, serial: u32, kind: prompt_state.Kind, choice: bool, texts: Texts) bool {
+    fn adopt(self: *PromptSource, owner: Owner, serial: u32, kind: prompt_state.Kind, choice: bool, texts: Texts) bool {
         const is_new = self.owner != owner or self.serial != serial;
         const changed = is_new or !self.texts.same(&texts);
         self.owner = owner;
@@ -146,7 +189,7 @@ pub const PromptFeature = struct {
     }
 
     /// Handles one pressed or repeated key. True when the card must be shown again.
-    pub fn handleKey(self: *PromptFeature, key: KeyEvent.Key, polkit: *PolkitSource, keyring: *KeyringSource) bool {
+    pub fn handleKey(self: *PromptSource, key: KeyEvent.Key) bool {
         if (key.state == .repeated and isDecisionKey(key.symbol)) return false;
         const input = prompt_state.KeyInput{
             .symbol = key.symbol,
@@ -155,45 +198,45 @@ pub const PromptFeature = struct {
             .alt = key.modifiers.alt,
             .caps_lock = key.modifiers.caps_lock,
         };
-        return self.carryOut(self.state.handleKey(input), polkit, keyring);
+        return self.carryOut(self.state.handleKey(input));
     }
 
     /// Handles a click on the card. True when the card must be shown again.
-    pub fn handlePress(self: *PromptFeature, hit: prompt_layout.Hit, polkit: *PolkitSource, keyring: *KeyringSource) bool {
-        return self.carryOut(self.state.handleHit(hit), polkit, keyring);
+    pub fn handlePress(self: *PromptSource, hit: prompt_layout.Hit) bool {
+        return self.carryOut(self.state.handleHit(hit));
     }
 
     /// The compositor closed the card's surface: that cancels the prompt.
-    pub fn surfaceGone(self: *PromptFeature, polkit: *PolkitSource, keyring: *KeyringSource) bool {
-        return self.carryOut(.cancel, polkit, keyring);
+    pub fn surfaceGone(self: *PromptSource) bool {
+        return self.carryOut(.cancel);
     }
 
     // Sends the answer or the cancel to the backend that asked, then looks
     // at what it waits for next.
-    fn carryOut(self: *PromptFeature, effect: prompt_state.Effect, polkit: *PolkitSource, keyring: *KeyringSource) bool {
+    fn carryOut(self: *PromptSource, effect: prompt_state.Effect) bool {
         if (self.owner == .none) return false;
         switch (effect) {
             .none => return false,
             .redraw => return true,
-            .submit => if (!self.submit(polkit, keyring)) return false,
-            .cancel => self.cancel(polkit, keyring),
+            .submit => if (!self.submit()) return false,
+            .cancel => self.cancel(),
         }
-        _ = self.follow(polkit, keyring);
+        _ = self.follow();
         return true;
     }
 
     // False when the answer cannot be sent yet, so what was typed stays.
-    fn submit(self: *PromptFeature, polkit: *PolkitSource, keyring: *KeyringSource) bool {
+    fn submit(self: *PromptSource) bool {
         switch (self.owner) {
             .none => return false,
             .polkit => {
-                const agent = polkit.agent orelse return false;
+                const agent = self.polkit.agent orelse return false;
                 const prompt = agent.activePrompt() orelse return false;
                 if (!prompt.awaiting_answer) return false;
                 agent.answer(self.state.secret()) catch |err| log.warn("prompt: cannot answer polkit: {s}", .{@errorName(err)});
             },
             .keyring => {
-                const prompter = keyring.prompter orelse return false;
+                const prompter = self.keyring.prompter orelse return false;
                 prompter.answer(.{ .accepted = true, .secret = self.state.secret(), .choice = self.state.choice }) catch |err| {
                     log.warn("prompt: cannot answer the keyring: {s}", .{@errorName(err)});
                 };
@@ -203,12 +246,12 @@ pub const PromptFeature = struct {
         return true;
     }
 
-    fn cancel(self: *PromptFeature, polkit: *PolkitSource, keyring: *KeyringSource) void {
+    fn cancel(self: *PromptSource) void {
         self.state.wipe();
         switch (self.owner) {
             .none => {},
-            .polkit => if (polkit.agent) |agent| agent.cancel(),
-            .keyring => if (keyring.prompter) |prompter| {
+            .polkit => if (self.polkit.agent) |agent| agent.cancel(),
+            .keyring => if (self.keyring.prompter) |prompter| {
                 prompter.answer(.{ .accepted = false }) catch |err| {
                     log.warn("prompt: cannot cancel the keyring prompt: {s}", .{@errorName(err)});
                 };
@@ -222,28 +265,26 @@ fn isDecisionKey(symbol: u32) bool {
 }
 
 test "with no backend open nothing is shown and keys do nothing" {
-    var polkit = PolkitSource.init(std.testing.allocator, .{});
-    var keyring = KeyringSource.init(std.testing.io, std.testing.allocator, .{});
-    var source = PromptFeature{};
-    try std.testing.expect(!source.follow(&polkit, &keyring));
+    var source = PromptSource.init(std.testing.io, std.testing.allocator, .{}, .{});
+    defer source.close();
+    try std.testing.expect(!source.follow());
     try std.testing.expect(source.view() == null);
     const key = KeyEvent.Key{ .symbol = 'a', .text = .{}, .modifiers = .{}, .state = .pressed };
-    try std.testing.expect(!source.handleKey(key, &polkit, &keyring));
-    try std.testing.expect(!source.handlePress(.cancel, &polkit, &keyring));
+    try std.testing.expect(!source.handleKey(key));
+    try std.testing.expect(!source.handlePress(.cancel));
 }
 
 test "the card goes away when its backend has nothing to ask" {
-    var polkit = PolkitSource.init(std.testing.allocator, .{});
-    var keyring = KeyringSource.init(std.testing.io, std.testing.allocator, .{});
-    var source = PromptFeature{};
+    var source = PromptSource.init(std.testing.io, std.testing.allocator, .{}, .{});
+    defer source.close();
     _ = source.adopt(.keyring, 1, .password, false, .{});
     try std.testing.expect(source.view() != null);
-    try std.testing.expect(source.follow(&polkit, &keyring));
+    try std.testing.expect(source.follow());
     try std.testing.expect(source.view() == null);
 }
 
 test "a new serial starts with empty fields, the same one keeps them" {
-    var source = PromptFeature{};
+    var source = PromptSource.init(std.testing.io, std.testing.allocator, .{}, .{});
     _ = source.adopt(.polkit, 1, .password, false, .{});
     _ = source.state.handleKey(.{ .symbol = 'a', .text = "a" });
     try std.testing.expect(!source.adopt(.polkit, 1, .password, false, .{}));
@@ -253,12 +294,11 @@ test "a new serial starts with empty fields, the same one keeps them" {
 }
 
 test "a closed card cancels: what was typed is wiped and the card is gone" {
-    var polkit = PolkitSource.init(std.testing.allocator, .{});
-    var keyring = KeyringSource.init(std.testing.io, std.testing.allocator, .{});
-    var source = PromptFeature{};
+    var source = PromptSource.init(std.testing.io, std.testing.allocator, .{}, .{});
+    defer source.close();
     _ = source.adopt(.keyring, 1, .password, false, .{});
     _ = source.state.handleKey(.{ .symbol = 'a', .text = "a" });
-    try std.testing.expect(source.surfaceGone(&polkit, &keyring));
+    try std.testing.expect(source.surfaceGone());
     try std.testing.expectEqual(@as(usize, 0), source.state.secret().len);
     try std.testing.expect(source.view() == null);
 }

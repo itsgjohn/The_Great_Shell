@@ -31,11 +31,11 @@ Notes: Added `src/loop/request.zig` (`Request` union: volume_changed, windows_ch
 
 ## Stage 2: Move the cross-links
 Model: opus
-Status: pending
+Status: done
 Do: Replace each direct cross-source call listed above with a request, one link at a time, building and running tests after each. Move `prompt`'s polkit/keyring into the prompt source. Bring `attach` and `followCompositor` into the source contract or into requests, so event_loop names no source. Add a routing test per link (e.g. power menu "lock then suspend" → lock, screenshot → clipboard + notify).
 Context: See Shared context and stage 1 Notes.
 Check: build + tests pass; all `scripts/check-*.sh` PASS.
-Notes:
+Notes: Sources leave requests via optional `leaveRequests(router)` (audio, mango, power, controls, launcher, screenshot); new `src/loop/request_delivery.zig` carries them out (added `refresh_controls`), noting shows/lock for `finish(bars)` so routing tests need no bars (5 link tests). `prompt_feature.zig` -> `prompt_source.zig` (`PromptSource` owns polkit+keyring, 3 slots). Contract gained optional `attach(connection)` and `followCompositor(bars)` (clipboard, dock, screenshot, lock); settings file comes via `Environment.config_file`; bar pointer routing moved to `src/loop/pointer_routes.zig`; event_loop names no source. 1262 tests, 28/28 checks PASS (check-presets failed once on a screenshot diff, PASS on rerun alone); prompt path fixed in docs/context.
 
 ## Stage 3: Docs and context
 Model: haiku

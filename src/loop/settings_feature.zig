@@ -23,14 +23,10 @@ pub const SettingsFeature = struct {
     /// The config file the window writes; null when there is none.
     file_path: ?[]const u8 = null,
 
-    /// A closed source; `sync` sets it up.
-    pub fn init(io: std.Io, allocator: std.mem.Allocator) SettingsFeature {
-        return .{ .io = io, .allocator = allocator };
-    }
-
-    /// Tells the window which file to write; `path` must outlive the source.
-    pub fn attachFile(self: *SettingsFeature, path: ?[]const u8) void {
-        self.file_path = path;
+    /// A closed source; `sync` sets it up. The window writes to
+    /// `file_path` (null: no config file), which must outlive the source.
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, file_path: ?[]const u8) SettingsFeature {
+        return .{ .io = io, .allocator = allocator, .file_path = file_path };
     }
 
     /// Follows the loaded config; `config` must outlive the source.
@@ -98,7 +94,7 @@ pub const SettingsFeature = struct {
 };
 
 test "the window opens only while the settings window is enabled" {
-    var source = SettingsFeature.init(std.testing.io, std.testing.allocator);
+    var source = SettingsFeature.init(std.testing.io, std.testing.allocator, null);
     defer source.close();
     try std.testing.expectEqual(settings_window.CommandResult.disabled, source.command(.show, null));
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Hooks the polkit agent into the loop: one slot for its system bus and one
 //! for the helper of the shown request, open only while `[polkit] enabled`
-//! is true. The prompt card is drawn by `prompt_feature.zig`; in debug builds the
+//! is true. The prompt card is drawn by `prompt_source.zig`; in debug builds the
 //! `RYOKU_TEST_POLKIT_ANSWER` variable makes the source answer every
 //! question with its value, so checks can drive the protocol without a
 //! surface.
@@ -10,7 +10,6 @@ const std = @import("std");
 const builtin = @import("builtin");
 const posix = std.posix;
 const schema = @import("../config/schema.zig");
-const BarSet = @import("../bar/bar_set.zig").BarSet;
 const Agent = @import("../polkit/agent.zig").Agent;
 const subject = @import("../polkit/subject.zig");
 const poll_slot = @import("poll_slot.zig");
@@ -44,7 +43,7 @@ pub fn environmentFrom(environ: *const std.process.Environ.Map) Environment {
     };
 }
 
-/// The polkit agent as a loop source (see `sources.zig`).
+/// The polkit agent as a backend of the prompt source (see `prompt_source.zig`).
 pub const PolkitSource = struct {
     /// Poll slots this source needs: the bus and the helper.
     pub const slot_count = 2;
@@ -142,9 +141,6 @@ pub const PolkitSource = struct {
             log.warn("polkit: cannot answer: {s}", .{@errorName(err)});
         };
     }
-
-    /// Nothing to show here: the card is `prompt_feature.zig`'s.
-    pub fn show(_: *const PolkitSource, _: *BarSet) void {}
 };
 
 test "a closed source asks for nothing" {

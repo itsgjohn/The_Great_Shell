@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Hooks the power menu into the loop: it follows `[power]`, runs the
 //! `power toggle|show|hide` commands, takes the keys and clicks the menu's
-//! surface delivers, runs the action the menu hands back (or passes Lock on
-//! to the lock screen, see `takeLockRequest`), and gives the bars
+//! surface delivers, runs the action the menu hands back (or asks the lock
+//! screen for Lock, see `leaveRequests`), and gives the bars
 //! what the panel shows. It polls nothing: keys come over the Wayland
 //! connection, and the key repeat timer belongs to the panel's keyboard.
 
@@ -13,6 +13,7 @@ const KeyEvent = @import("../wayland/keyboard.zig").KeyEvent;
 const power_menu = @import("../power/power_menu.zig");
 const power_actions = @import("../power/power_actions.zig");
 const power_state = @import("../power/power_state.zig");
+const RequestRouter = @import("request_router.zig").RequestRouter;
 
 /// The power menu as a loop feature (see `sources.zig`).
 pub const PowerFeature = struct {
@@ -22,7 +23,7 @@ pub const PowerFeature = struct {
     menu: power_menu.PowerMenu = .{},
     /// `[lock]`, to know whether Lock goes to the shell's own lock screen.
     lock_settings: schema.Lock = .{},
-    /// What the menu asked of the lock screen, until the loop takes it.
+    /// What the menu asked of the lock screen, until `leaveRequests` asks.
     lock_request: ?power_actions.LockRequest = null,
 
     /// A closed source; `sync` sets it up.
@@ -36,11 +37,11 @@ pub const PowerFeature = struct {
         self.lock_settings = config.lock;
     }
 
-    /// What the menu asked of the lock screen since the last call, if anything.
-    pub fn takeLockRequest(self: *PowerFeature) ?power_actions.LockRequest {
-        const request = self.lock_request;
+    /// Asks for the lock the menu chose since the last call, if any.
+    pub fn leaveRequests(self: *PowerFeature, router: *RequestRouter) void {
+        const request = self.lock_request orelse return;
         self.lock_request = null;
-        return request;
+        _ = router.push(.{ .lock = request });
     }
 
     /// Hides the menu.

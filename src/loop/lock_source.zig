@@ -177,8 +177,13 @@ pub const LockSource = struct {
         self.suspend_once_locked = true;
     }
 
-    /// The compositor answered the lock request (or ended the lock).
-    pub fn compositorSaid(self: *LockSource, event: lock_panel.LockEvent, bars: *BarSet) void {
+    /// Takes what the compositor said about the lock since the last turn.
+    pub fn followCompositor(self: *LockSource, bars: *BarSet) void {
+        while (bars.overlays.lock.takeEvent()) |event| self.compositorSaid(event, bars);
+    }
+
+    // The compositor answered the lock request (or ended the lock).
+    fn compositorSaid(self: *LockSource, event: lock_panel.LockEvent, bars: *BarSet) void {
         switch (event) {
             .locked => {
                 self.state.lockConfirmed();

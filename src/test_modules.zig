@@ -145,6 +145,7 @@ test {
     _ = @import("overlays/overlay_input.zig");
     _ = @import("overlays/pointer_gesture.zig");
     _ = @import("loop/overlay_routes.zig");
+    _ = @import("loop/pointer_routes.zig");
     _ = @import("loop/launcher_feature.zig");
     _ = @import("loop/power_feature.zig");
     _ = @import("power/power_state.zig");
@@ -161,7 +162,7 @@ test {
     _ = @import("overview/overview_model.zig");
     _ = @import("overview/overview_icons.zig");
     _ = @import("loop/lock_source.zig");
-    _ = @import("loop/prompt_feature.zig");
+    _ = @import("loop/prompt_source.zig");
     _ = @import("prompt/prompt_state.zig");
     _ = @import("prompt/prompt_layout.zig");
     _ = @import("prompt/prompt_painter.zig");
@@ -217,6 +218,7 @@ test {
     _ = @import("loop/commands.zig");
     _ = @import("loop/request.zig");
     _ = @import("loop/request_router.zig");
+    _ = @import("loop/request_delivery.zig");
     _ = @import("loop/mango_source.zig");
     _ = @import("loop/clock_source.zig");
     _ = @import("loop/tray_source.zig");

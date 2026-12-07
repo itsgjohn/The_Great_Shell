@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Hooks the keyring prompter into the loop: one slot for its session bus,
 //! open only while `[keyring] enabled` is true. The prompt card is drawn by
-//! `prompt_feature.zig`; in debug builds the `RYOKU_TEST_KEYRING_ANSWER` variable makes the
+//! `prompt_source.zig`; in debug builds the `RYOKU_TEST_KEYRING_ANSWER` variable makes the
 //! source answer every prompt with its value, so checks can drive the
 //! protocol without a surface.
 
@@ -9,7 +9,6 @@ const std = @import("std");
 const builtin = @import("builtin");
 const posix = std.posix;
 const schema = @import("../config/schema.zig");
-const BarSet = @import("../bar/bar_set.zig").BarSet;
 const Prompter = @import("../keyring/prompter.zig").Prompter;
 const poll_slot = @import("poll_slot.zig");
 
@@ -33,7 +32,7 @@ pub fn testAnswerFrom(environ: *const std.process.Environ.Map) ?[]const u8 {
     return environ.get(test_answer_variable);
 }
 
-/// The keyring prompter as a loop source (see `sources.zig`).
+/// The keyring prompter as a backend of the prompt source (see `prompt_source.zig`).
 pub const KeyringSource = struct {
     /// Poll slots this source needs: the bus.
     pub const slot_count = 1;
@@ -110,9 +109,6 @@ pub const KeyringSource = struct {
             log.warn("keyring: cannot answer: {s}", .{@errorName(err)});
         };
     }
-
-    /// Nothing to show here: the card is `prompt_feature.zig`'s.
-    pub fn show(_: *const KeyringSource, _: *BarSet) void {}
 };
 
 test "a closed source asks for nothing" {

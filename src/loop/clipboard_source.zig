@@ -99,8 +99,9 @@ pub const ClipboardSource = struct {
     }
 
     /// Takes what the compositor said since the last turn: a new selection
-    /// to read, pastes to serve, or the end of the data device.
-    pub fn followCompositor(self: *ClipboardSource) void {
+    /// to read, pastes to serve, or the end of the data device. Nothing
+    /// here is on the bars.
+    pub fn followCompositor(self: *ClipboardSource, _: *BarSet) void {
         const data_control = self.data_control orelse return;
         if (data_control.isFinished()) {
             std.log.warn("clipboard: the compositor ended the data device", .{});
@@ -177,12 +178,13 @@ pub const ClipboardSource = struct {
         }
     }
 
-    /// Makes the launcher's calculator answer the selection. Does nothing
-    /// while the clipboard is off or when `text` is null.
-    pub fn copyCalcResult(self: *ClipboardSource, text: ?[]const u8) void {
-        const answer = text orelse return;
+    /// Stores a copy of `text` in the history and makes it the selection
+    /// (the launcher's calculator answer). Does nothing while the clipboard
+    /// is off.
+    pub fn copyText(self: *ClipboardSource, text: []const u8) void {
         if (!self.clipboard.isEnabled()) return;
-        const bytes = self.allocator.dupe(u8, answer) catch return;
+        // Out of memory only loses this copy; the history stays as it was.
+        const bytes = self.allocator.dupe(u8, text) catch return;
         self.storeAndCount(.text, bytes);
         _ = self.copy(0);
     }

@@ -27,7 +27,7 @@ pub const OverlayRoutes = struct {
             .power => |pressed| sources.power.handleKey(pressed),
             .overview => |pressed| sources.overview.handleKey(pressed),
             .lock => |pressed| sources.lock.handleKey(pressed),
-            .prompt => |pressed| sources.prompt.handleKey(pressed, &sources.polkit, &sources.keyring),
+            .prompt => |pressed| sources.prompt.handleKey(pressed),
             .controls => |keyed| sources.controls.handleKey(keyed.key, keyed.context),
             .settings => |keyed| sources.settings.handleKey(keyed.key, keyed.context),
             // The screenshot tool shows its change itself, as it may also end.
@@ -75,7 +75,7 @@ pub const OverlayRoutes = struct {
                 if (sources.overview.handlePointer(overview_input)) sources.overview.show(bars);
             },
             .prompt => |hit| {
-                if (sources.prompt.handlePress(hit, &sources.polkit, &sources.keyring)) sources.prompt.show(bars);
+                if (sources.prompt.handlePress(hit)) sources.prompt.show(bars);
             },
             .controls => |controls_input| {
                 if (sources.controls.handlePointer(controls_input)) sources.controls.show(bars);
@@ -106,7 +106,7 @@ pub const OverlayRoutes = struct {
             .settings => sources.settings.surfaceGone(bars),
             // A closed prompt cancels its request; the next one may show.
             .prompt => {
-                _ = sources.prompt.surfaceGone(&sources.polkit, &sources.keyring);
+                _ = sources.prompt.surfaceGone();
                 sources.prompt.show(bars);
             },
             // These overlays never report a closed surface, and the last

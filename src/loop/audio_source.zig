@@ -14,6 +14,7 @@ const audio_state = @import("../audio/audio_state.zig");
 const poll_slot = @import("poll_slot.zig");
 const osd_commands = @import("../osd/osd_commands.zig");
 const volume_one_shot = @import("../audio/volume_one_shot.zig");
+const RequestRouter = @import("request_router.zig").RequestRouter;
 
 const log = std.log.scoped(.audio);
 
@@ -25,8 +26,7 @@ pub const AudioSource = struct {
     client: ?PipeWireClient = null,
     /// What the bars were last shown; unavailable while not connected.
     reading: Reading = .{},
-    /// Set when the volume or mute changed; the loop hands it to the OSD
-    /// and clears it.
+    /// Set when the volume or mute changed, until `leaveRequests` says so.
     level_changed: bool = false,
     /// True while the open control centre shows the volume.
     controls_wants_audio: bool = false,
@@ -91,6 +91,13 @@ pub const AudioSource = struct {
         var buffer: [audio_state.description_capacity]u8 = undefined;
         log.info("audio: {s}", .{reading.describe(&buffer)});
         return true;
+    }
+
+    /// Tells the others (the OSD) that the volume or mute changed.
+    pub fn leaveRequests(self: *AudioSource, router: *RequestRouter) void {
+        if (!self.level_changed) return;
+        self.level_changed = false;
+        _ = router.push(.volume_changed);
     }
 
     /// Sets the default sink's volume to `percent` (the popout's slider).

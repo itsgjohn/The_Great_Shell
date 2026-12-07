@@ -3,9 +3,9 @@
 //! the `controls toggle|show|hide` commands, takes the keys and clicks the
 //! panel delivers, keeps the header's uptime current (the loop's poll
 //! timeout, only while the panel is open and shows the header), runs the
-//! settings command, keeps the idle inhibit toggle's inhibitor, and tells
-//! `sources.zig` when the panel wants the power menu or different data
-//! readers. It polls nothing.
+//! settings command, keeps the idle inhibit toggle's inhibitor, and leaves
+//! requests when the panel wants the power menu, the settings window,
+//! different data readers or fresh data. It polls nothing.
 
 const std = @import("std");
 const schema = @import("../config/schema.zig");
@@ -22,6 +22,7 @@ const brightness_control = @import("../brightness/brightness_control.zig");
 const exec_line = @import("../launcher/exec_line.zig");
 const spawner = @import("../launcher/spawner.zig");
 const nowMs = @import("../anim/monotonic.zig").nowMs;
+const RequestRouter = @import("request_router.zig").RequestRouter;
 
 /// Most requests from controls held until the loop carries them out; one
 /// turn of the loop hands over a handful of clicks at most.
@@ -36,14 +37,14 @@ pub const ControlsFeature = struct {
     centre: control_centre.ControlCentre = .{},
     /// The readers last handed to the other sources.
     shared_demand: Demand = .{},
-    /// Set when the panel asked for the power menu, until the loop takes it.
+    /// Set when the panel asked for the power menu, until `leaveRequests` asks for it.
     power_menu_wanted: bool = false,
     /// True while the shell's own settings window is on: the settings
     /// button opens it instead of running `settings_command`.
     settings_window_on: bool = false,
-    /// Set when the panel asked for the settings window, until the loop takes it.
+    /// Set when the panel asked for the settings window, until `leaveRequests` asks for it.
     settings_window_wanted: bool = false,
-    /// Requests from controls, oldest first, until `nextAction` takes them.
+    /// Requests from controls, oldest first, until `leaveRequests` passes them on.
     pending: [pending_capacity]control_centre.Action = undefined,
     pending_len: usize = 0,
     /// When the shown uptime next changes (monotonic ms); null while it is
@@ -155,9 +156,19 @@ pub const ControlsFeature = struct {
         return self.finish(self.centre.handlePointer(input));
     }
 
-    /// The readers the panel wants now, when that changed since the last
-    /// call; the caller hands them to the sources that own them.
-    pub fn takeDemandChange(self: *ControlsFeature) ?Demand {
+    /// Asks the others for what the panel wants since the last call: the
+    /// power menu, the settings window, what its controls asked for, other
+    /// data readers, and (while open) what the readers know now.
+    pub fn leaveRequests(self: *ControlsFeature, router: *RequestRouter) void {
+        if (self.takePowerMenuRequest()) _ = router.push(.show_power_menu);
+        if (self.takeSettingsRequest()) _ = router.push(.open_settings);
+        while (self.nextAction()) |action| _ = router.push(.{ .control = action });
+        if (self.takeDemandChange()) |demand| _ = router.push(.{ .controls_demand = demand });
+        if (self.isOpen()) _ = router.push(.refresh_controls);
+    }
+
+    // The readers the panel wants now, when that changed since the last call.
+    fn takeDemandChange(self: *ControlsFeature) ?Demand {
         const demand = self.centre.demand();
         if (std.meta.eql(demand, self.shared_demand)) return null;
         self.shared_demand = demand;
@@ -175,8 +186,8 @@ pub const ControlsFeature = struct {
         return self.centre.setData(data);
     }
 
-    /// The oldest request from a control not yet carried out, or null.
-    pub fn nextAction(self: *ControlsFeature) ?control_centre.Action {
+    // The oldest request from a control not yet carried out, or null.
+    fn nextAction(self: *ControlsFeature) ?control_centre.Action {
         if (self.pending_len == 0) return null;
         const first = self.pending[0];
         self.pending_len -= 1;
@@ -193,15 +204,15 @@ pub const ControlsFeature = struct {
         };
     }
 
-    /// True once after the panel asked for the power menu.
-    pub fn takePowerMenuRequest(self: *ControlsFeature) bool {
+    // True once after the panel asked for the power menu.
+    fn takePowerMenuRequest(self: *ControlsFeature) bool {
         const wanted = self.power_menu_wanted;
         self.power_menu_wanted = false;
         return wanted;
     }
 
-    /// True once after the panel asked for the settings window.
-    pub fn takeSettingsRequest(self: *ControlsFeature) bool {
+    // True once after the panel asked for the settings window.
+    fn takeSettingsRequest(self: *ControlsFeature) bool {
         const wanted = self.settings_window_wanted;
         self.settings_window_wanted = false;
         return wanted;
