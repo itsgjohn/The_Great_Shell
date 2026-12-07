@@ -21,11 +21,11 @@ Done means: `docs/architecture.md` and `README.md` exist, every file path and co
 
 ## Stage 1: Write the doc
 Model: opus
-Status: pending
+Status: done
 Do: Write `docs/architecture.md` as described and a short `README.md` (what it is, build, run, test, configure with presets, link to the doc and to `docs/lightness.md`, licence).
 Context: See Shared context.
 Check: the doc covers all 13 sections; every path it names exists (`grep -o` the backticked paths and test each with `[ -e ]` in a quick loop — list misses in Notes and fix them).
-Notes:
+Notes: Wrote `docs/architecture.md` (13 sections, ~930 lines) and `README.md` (Void build packages, `-Dsd_bus`, exec_once/`--runit`/`--systemd` start). Path check: 0 misses. Hypothetical paths in the how-to steps (e.g. *src/weather/*, *src/loop/NAME_source.zig*) and the `check-<feature>.sh` pattern are in italics or not repo-prefixed, so stage 2's checker should only test backticked paths and `](...)` links (links are relative to the file's folder).
 
 ## Stage 2: Verify and wrap up
 Model: haiku
