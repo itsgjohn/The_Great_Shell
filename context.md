@@ -413,7 +413,8 @@ Ryoku shell.
   `scripts/measure-lightness.sh`.
 - Docs: `docs/architecture.md` (guide to the code) and `README.md` (build, run,
   test, configure). `scripts/check-docs.sh` checks that every path, link,
-  `zig build` step and `ryoku-shell` verb they mention exists (303 refs, PASS).
+  `zig build` step and `ryoku-shell` verb they mention exists. It takes the
+  verbs from `ryoku-shell commands` (304 refs, PASS).
 - Roadmap tasks 1-36 are done.
 
 ## Container
