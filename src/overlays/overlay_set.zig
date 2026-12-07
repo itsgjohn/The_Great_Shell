@@ -186,6 +186,20 @@ pub const OverlaySet = struct {
         if (comptime takes_keyboard) self.closeKeyRepeatWhenIdle();
     }
 
+    /// Closes every keyboard overlay except the lock screen, as locking
+    /// needs the keyboard, and returns which were open. Their owners must
+    /// mark them closed too (`surfaceGone`); an open prompt cancels its
+    /// request there.
+    pub fn closeKeyboardOverlays(self: *OverlaySet, lent: Lent) Lost {
+        const open = overlay_input.openKeyboardOverlays(self);
+        inline for (overlay_names) |name| {
+            if (comptime @FieldType(OverlaySet, name).takes_keyboard) {
+                if (open.contains(@field(Overlay, name))) self.show(@field(Overlay, name), lent, null);
+            }
+        }
+        return open;
+    }
+
     /// Asks the compositor to lock and makes the lock surfaces and keyboard;
     /// see `lock_panel.Panel.begin`.
     pub fn beginLock(self: *OverlaySet, screen: Screen) !void {
@@ -359,6 +373,12 @@ test "the key-repeat timer closes when no keyboard overlay is shown" {
     try std.testing.expect(set.key_repeat != null);
     set.closeKeyRepeatWhenIdle();
     try std.testing.expect(set.key_repeat == null);
+}
+
+test "a new set has no keyboard overlay to close for locking" {
+    var set: OverlaySet = .{};
+    defer set.deinit();
+    try std.testing.expectEqual(@as(usize, 0), overlay_input.openKeyboardOverlays(&set).count());
 }
 
 test "every overlay can be shown and knows its surfaces" {

@@ -166,6 +166,13 @@ main_actions() {
 	shoot locked_again
 	type_keys "$test_password" -k Return
 	shoot unlocked_again
+	# An open clipboard picker closes when the screen locks.
+	shell_reply show-clipboard clipboard show
+	shoot picker
+	shell_reply lock-over-picker lock
+	shoot locked_over_picker
+	type_keys "$test_password" -k Return
+	shoot unlocked_over_picker
 	echo finished >"$CHECK_DIR/actions-done"
 }
 
@@ -197,7 +204,7 @@ run_lock_case() {
 
 # Usage: config_for enabled animation
 config_for() {
-	printf '[theme]\nicon_font = Material Icons\n[power]\nenabled = true\n[lock]\nenabled = %s\npam_config_dir = %s\n[animation]\nenabled = %s\n' \
+	printf '[theme]\nicon_font = Material Icons\n[power]\nenabled = true\n[clipboard]\nenabled = true\n[lock]\nenabled = %s\npam_config_dir = %s\n[animation]\nenabled = %s\n' \
 		"$1" "$work_dir/pam" "$2"
 }
 
@@ -207,7 +214,7 @@ case_main() {
 	expect_file_has "$CHECK_DIR/actions-done" "every step ran inside the rig" finished
 	expect_pixel_in "$CHECK_DIR/before.ppm" "the bar is drawn before the lock" "$bar_probe_x" "$bar_probe_y" "$field_rgb"
 	expect_file_has "$CHECK_DIR/lock-reply.status" "lock replies ok (exit 0)" '^0$'
-	expect_log_lines "the compositor locks the screen" 'lock: locked$' 2
+	expect_log_lines "the compositor locks the screen" 'lock: locked$' 3
 	expect_pixel_in "$CHECK_DIR/locked.ppm" "the lock surface covers the bar" "$bar_probe_x" "$bar_probe_y" "$surface_rgb"
 	expect_pixel_in "$CHECK_DIR/locked.ppm" "the lock surface has the surface colour" "$empty_x" "$empty_y" "$surface_rgb"
 	expect_pixel_in "$CHECK_DIR/locked.ppm" "the password field is drawn" "$field_inner_x" "$field_inner_y" "$field_rgb"
@@ -218,11 +225,14 @@ case_main() {
 	expect_pixel_in "$CHECK_DIR/wrong.ppm" "a wrong password stays locked" "$empty_x" "$empty_y" "$surface_rgb"
 	expect_log_lines "three wrong passwords are logged" 'lock: auth failed$' 3
 	expect_pixel_in "$CHECK_DIR/refused.ppm" "the right password during the delay does not unlock" "$empty_x" "$empty_y" "$surface_rgb"
-	expect_log_lines "the lock is undone only after the delay" 'lock: unlocked$' 2
+	expect_log_lines "the lock is undone only after the delay" 'lock: unlocked$' 3
 	expect_pixel_in "$CHECK_DIR/unlocked.ppm" "the bar is back after the right password" "$bar_probe_x" "$bar_probe_y" "$field_rgb"
 	expect_file_has "$CHECK_DIR/show.status" "power show opens the menu (exit 0)" '^0$'
 	expect_pixel_in "$CHECK_DIR/locked_again.ppm" "the power menu's Lock locks" "$empty_x" "$empty_y" "$surface_rgb"
 	expect_pixel_in "$CHECK_DIR/unlocked_again.ppm" "the right password unlocks again" "$bar_probe_x" "$bar_probe_y" "$field_rgb"
+	expect_file_has "$CHECK_DIR/lock-over-picker.status" "lock with the clipboard picker open replies ok" '^0$'
+	expect_pixel_in "$CHECK_DIR/locked_over_picker.ppm" "locking over the picker shows only the lock screen" "$empty_x" "$empty_y" "$surface_rgb"
+	expect_pixel_in "$CHECK_DIR/unlocked_over_picker.ppm" "the bar is back after unlocking" "$bar_probe_x" "$bar_probe_y" "$field_rgb"
 }
 
 case_animation() {

@@ -49,6 +49,9 @@ pub const OverlayKey = union(enum) {
     settings: WithContext(settings_window.Heights),
 };
 
+/// The overlay field of the lock screen, which locking never closes.
+const lock_field = "lock";
+
 /// The keyboard overlays, as named in `OverlayKey`.
 pub const KeyOverlay = std.meta.Tag(OverlayKey);
 
@@ -105,6 +108,19 @@ pub fn keyboardHolder(set: anytype) ?std.meta.FieldEnum(@TypeOf(set.*)) {
         if (@field(set, name).keyboardInUse() != null) return @field(std.meta.FieldEnum(Set), name);
     }
     return null;
+}
+
+/// The keyboard overlays that have the keyboard open now, except the lock
+/// screen: the session lock may only end by unlocking, never by closing.
+pub fn openKeyboardOverlays(set: anytype) LostSurfaces(@TypeOf(set.*)) {
+    const Set = @TypeOf(set.*);
+    var open: LostSurfaces(Set) = .empty;
+    inline for (comptime keyboardNames(Set)) |name| {
+        if (comptime !std.mem.eql(u8, name, lock_field)) {
+            if (@field(set, name).keyboardInUse() != null) open.insert(@field(std.meta.FieldEnum(Set), name));
+        }
+    }
+    return open;
 }
 
 /// The next pressed or repeated key of the overlay holding the keyboard,
@@ -284,6 +300,22 @@ test "keys follow the keyboard from the control centre to the settings window" {
     try std.testing.expectEqual(.settings, key.overlay);
     try std.testing.expectEqual(KeyEvent.State.repeated, key.key.state);
     try std.testing.expect(nextFocusedKey(&set) == null);
+}
+
+test "locking would close every keyboard overlay but the lock screen" {
+    var set: FakeSet = .{};
+    try std.testing.expectEqual(@as(usize, 0), openKeyboardOverlays(&set).count());
+    set.power.shown = true;
+    set.controls.shown = true;
+    set.settings.shown = true;
+    set.lock.shown = true;
+    const open = openKeyboardOverlays(&set);
+    try std.testing.expectEqual(@as(usize, 3), open.count());
+    try std.testing.expect(open.contains(.power));
+    try std.testing.expect(open.contains(.controls));
+    try std.testing.expect(open.contains(.settings));
+    try std.testing.expect(!open.contains(.lock));
+    try std.testing.expect(!open.contains(.dock));
 }
 
 test "focus changes and releases never reach an overlay" {

@@ -601,6 +601,11 @@ ext-session-lock-v1: the compositor shows only the lock surfaces and sends
 input only to them. If the shell crashes while locked, the session stays
 locked (the protocol guarantees this). The password is checked by PAM in a
 forked child (see section 9).
+Locking first closes every keyboard overlay (launcher, clipboard picker, power
+menu, overview, control centre, settings, screenshot tool and the password
+prompt) through the overlay set, since the lock screen needs the keyboard; an
+open password prompt is cancelled, so its polkit or keyring request fails and
+the caller may ask again.
 
 **Overview** (`[overview] enabled`), [src/overview/](../src/overview/). A grid
 of tags 1-9 of the focused monitor, each with its windows drawn as boxes with

@@ -55,11 +55,12 @@ Evidence: 1245/1245 tests; all 28 check scripts PASS; `grep -c repeatFd src/even
 
 ## Stage 4: Lock closes every keyboard overlay
 Model: sonnet
-Status: pending
+Status: done
 Do: Replace the hand-written list in `Sources.lockScreen` with the overlay set's "close every keyboard overlay"; an open prompt cancels its polkit/keyring request. Tests: lock with each keyboard overlay open closes it; lock with a prompt open cancels the request. Update the lock section of `docs/architecture.md`.
 Context: See Shared context and stage 3 Notes.
 Check: build + tests pass; all `scripts/check-*.sh` PASS; a headless run that opens the clipboard picker then runs `ryoku-shell lock` shows only the lock screen (screenshot path in Notes, then delete).
-Notes:
+Notes: `OverlaySet.closeKeyboardOverlays(lent)` (via `overlay_input.openKeyboardOverlays`, every keyboard overlay holding the keyboard except lock) closes them and returns which; `Sources.lockScreen` hands that to `OverlayRoutes.surfacesGone`, so each source resets and the prompt cancels its request. Tests: fake-set lock exclusion, empty real set, prompt cancel wipes secret. `scripts/check-lock.sh` gained a clipboard-picker-then-lock case. Lock section of architecture.md updated.
+Evidence: tests pass (zig build test), all 29 check scripts PASS; check-lock.sh opens the clipboard picker then `lock` and sees only the lock surface.
 
 ## Stage 5: Docs and context
 Model: haiku

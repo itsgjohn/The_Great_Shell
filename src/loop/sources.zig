@@ -32,6 +32,7 @@ const PopoutSource = @import("popout_source.zig").PopoutSource;
 const NotificationSource = @import("notification_source.zig").NotificationSource;
 const keyring_source = @import("keyring_source.zig");
 const polkit_source = @import("polkit_source.zig");
+const OverlayRoutes = @import("overlay_routes.zig").OverlayRoutes;
 const PromptSource = @import("prompt_source.zig").PromptSource;
 const OsdSource = @import("osd_source.zig").OsdSource;
 const LauncherSource = @import("launcher_source.zig").LauncherSource;
@@ -208,20 +209,12 @@ pub const Sources = struct {
         }
     }
 
-    /// Runs `lock` and returns the reply line. The launcher, the power menu,
-    /// the control centre and the overview close first, as the lock screen
-    /// needs the keyboard.
+    /// Runs `lock` and returns the reply line. Every keyboard overlay closes
+    /// first, as the lock screen needs the keyboard; an open password prompt
+    /// is cancelled, so its request fails and the caller may ask again.
     pub fn lockScreen(self: *Sources, bars: *BarSet) []const u8 {
-        _ = self.controls.reply("hide");
-        self.controls.show(bars);
-        _ = self.launcher.reply("hide");
-        self.launcher.show(bars);
-        _ = self.power.reply("hide");
-        self.power.show(bars);
-        _ = self.overview.reply("hide", null);
-        self.overview.show(bars);
-        _ = self.settings.reply("hide", null);
-        self.settings.show(bars);
+        const routes = OverlayRoutes{ .sources = self, .bars = bars };
+        routes.surfacesGone(bars.closeKeyboardOverlays());
         return self.lock.lock(bars);
     }
 

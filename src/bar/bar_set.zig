@@ -261,6 +261,12 @@ pub const BarSet = struct {
         self.overlays.show(which, self.lentToOverlays(), shown);
     }
 
+    /// Closes every keyboard overlay but the lock screen and returns which
+    /// were open; see `OverlaySet.closeKeyboardOverlays`.
+    pub fn closeKeyboardOverlays(self: *BarSet) OverlaySet.Lost {
+        return self.overlays.closeKeyboardOverlays(self.lentToOverlays());
+    }
+
     /// Asks the compositor to lock and makes the lock surfaces; see
     /// `lock_panel.Panel.begin`.
     pub fn beginLock(self: *BarSet) !void {

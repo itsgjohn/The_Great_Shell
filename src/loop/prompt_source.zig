@@ -266,3 +266,14 @@ test "a new serial starts with empty fields, the same one keeps them" {
     try std.testing.expect(source.adopt(.polkit, 2, .password, false, .{}));
     try std.testing.expectEqual(@as(usize, 0), source.state.secret().len);
 }
+
+test "a closed card cancels: what was typed is wiped and the card is gone" {
+    var polkit = PolkitSource.init(std.testing.allocator, .{});
+    var keyring = KeyringSource.init(std.testing.io, std.testing.allocator, .{});
+    var source = PromptSource{};
+    _ = source.adopt(.keyring, 1, .password, false, .{});
+    _ = source.state.handleKey(.{ .symbol = 'a', .text = "a" });
+    try std.testing.expect(source.surfaceGone(&polkit, &keyring));
+    try std.testing.expectEqual(@as(usize, 0), source.state.secret().len);
+    try std.testing.expect(source.view() == null);
+}
