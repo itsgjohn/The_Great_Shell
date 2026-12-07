@@ -25,6 +25,8 @@ const font_defaults = @import("text/defaults.zig");
 
 /// Longest hello line that fits; far more than the name and a version need.
 const hello_line_capacity = 64;
+/// Room for the whole command list, so it is written in one go.
+const command_list_capacity = 512;
 /// Exit status when the shell cannot start or cannot go on.
 const failure_status = 1;
 /// Exit status when the program was called without saying what to do.
@@ -47,7 +49,8 @@ const current_desktop_variable = "XDG_CURRENT_DESKTOP";
 const path_variable = "PATH";
 const usage_text =
     \\Usage: ryoku-shell daemon      run the shell
-    \\       ryoku-shell ping|quit|reload|lock   send a command to the running shell
+    \\       ryoku-shell <command> [words]   send a command to the running shell
+    \\       ryoku-shell commands   list every command
     \\       ryoku-shell install-session [--print] [--force] [--systemd] [--runit]   Mango keybinds (+ service files)
     \\       ryoku-shell preset list|show <name>|apply <name>   example configs
     \\
@@ -63,6 +66,7 @@ pub fn main(init: std.process.Init) !u8 {
             try std.Io.File.stderr().writeStreamingAll(init.io, usage_text);
             return usage_status;
         },
+        .commands => return printCommands(init.io),
         .daemon => return runDaemon(init.io, runtime_dir, init.environ_map),
         .preset => |words| return preset_command.run(init.io, .{
             .xdg_config_home = init.environ_map.get(config_home_variable),
@@ -78,6 +82,15 @@ pub fn main(init: std.process.Init) !u8 {
             return client_mode.run(init.io, path, words);
         },
     }
+}
+
+// Prints every accepted first word, one per line.
+fn printCommands(io: std.Io) !u8 {
+    var stdout_buffer: [command_list_capacity]u8 = undefined;
+    var stdout = std.Io.File.stdout().writerStreaming(io, &stdout_buffer);
+    try cli.writeCommandList(&stdout.interface);
+    try stdout.interface.flush();
+    return 0;
 }
 
 // Prints the hello line, claims the socket and runs the shell.

@@ -66,6 +66,7 @@ zig-out/bin/ryoku-shell daemon       # run the shell
 zig-out/bin/ryoku-shell ping         # "ok" when it runs
 zig-out/bin/ryoku-shell reload       # re-read the config
 zig-out/bin/ryoku-shell quit
+zig-out/bin/ryoku-shell commands   # list every command
 ```
 
 Other commands (`launcher toggle`, `lock`, `volume up`, `settings get

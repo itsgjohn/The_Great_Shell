@@ -8,6 +8,7 @@ const protocol = @import("ipc/protocol.zig");
 const daemon_argument = "daemon";
 const preset_argument = "preset";
 const install_session_argument = "install-session";
+const commands_argument = "commands";
 
 /// How the program was asked to run.
 pub const Mode = union(enum) {
@@ -19,6 +20,8 @@ pub const Mode = union(enum) {
     preset: []const []const u8,
     /// Write or print the Mango keybinds and optional service files; the words after `install-session`.
     install_session: []const []const u8,
+    /// Print every word `ryoku-shell` accepts as its first argument.
+    commands,
     /// Send these words to the running daemon.
     client: []const []const u8,
 };
@@ -27,10 +30,26 @@ pub const Mode = union(enum) {
 pub fn parseArgs(args: []const []const u8) Mode {
     if (args.len == 0) return .usage;
     if (args.len == 1 and std.mem.eql(u8, args[0], daemon_argument)) return .daemon;
+    if (args.len == 1 and std.mem.eql(u8, args[0], commands_argument)) return .commands;
     // Presets are files, so they work without a running daemon.
     if (std.mem.eql(u8, args[0], preset_argument)) return .{ .preset = args[1..] };
     if (std.mem.eql(u8, args[0], install_session_argument)) return .{ .install_session = args[1..] };
     return .{ .client = args };
+}
+
+/// Writes every word accepted as the first argument, one per line: the words
+/// the program handles itself, then every daemon command. The daemon commands
+/// come from `protocol.Command`, so the list cannot drift from the code.
+pub fn writeCommandList(writer: *std.Io.Writer) !void {
+    const own_words = [_][]const u8{ daemon_argument, preset_argument, install_session_argument, commands_argument };
+    for (own_words) |word| {
+        try writer.writeAll(word);
+        try writer.writeByte('\n');
+    }
+    for (std.enums.values(protocol.Command)) |command| {
+        try writer.writeAll(@tagName(command));
+        try writer.writeByte('\n');
+    }
 }
 
 /// Joins `args` with single spaces into one line ending in a newline, stored in
@@ -101,4 +120,26 @@ test "a line over the longest length is refused" {
     var buffer: [protocol.max_line_length + 1]u8 = undefined;
     const word: [protocol.max_line_length]u8 = @splat('x');
     try std.testing.expectError(error.CommandTooLong, joinCommand(&buffer, &.{&word}));
+}
+
+test "commands lists the accepted words" {
+    try std.testing.expectEqual(Mode.commands, parseArgs(&.{"commands"}));
+}
+
+test "commands with more words is a daemon command" {
+    try std.testing.expectEqual(@as(usize, 2), parseArgs(&.{ "commands", "extra" }).client.len);
+}
+
+test "the command list holds the own words and every daemon command" {
+    var buffer: [1024]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    try writeCommandList(&writer);
+    const text = writer.buffered();
+    try std.testing.expect(std.mem.indexOf(u8, text, "daemon\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "install-session\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "ping\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "settings\n") != null);
+    const own_word_count = 4;
+    const expected = own_word_count + std.enums.values(protocol.Command).len;
+    try std.testing.expectEqual(expected, std.mem.count(u8, text, "\n"));
 }

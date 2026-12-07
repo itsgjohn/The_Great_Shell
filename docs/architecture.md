@@ -69,6 +69,7 @@ does depends on its first argument ([src/cli.zig](../src/cli.zig) decides):
 | `ryoku-shell daemon` | daemon | Runs the shell: every bar, panel and service. |
 | `ryoku-shell preset ...` | preset | Lists, shows or applies a shipped config. Works without a daemon. |
 | `ryoku-shell install-session ...` | install-session | Writes the Mango keybinds (and optional service files). Works without a daemon. |
+| `ryoku-shell commands` | commands | Prints every word accepted as the first argument, one per line. Works without a daemon. |
 | `ryoku-shell` (nothing) | usage | Prints the usage text, exits 2. |
 | anything else | client | Sends the words as one line to the running daemon and prints its reply. |
 
