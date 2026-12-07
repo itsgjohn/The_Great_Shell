@@ -22,11 +22,11 @@ Done means: no source has `slot_count = 0` or no-op poll members; no file define
 
 ## Stage 1: Command module
 Model: opus
-Status: pending
+Status: done
 Do: Add the command module (e.g. `src/loop/commands.zig`) and move client_requests' dispatch onto it. Before changing anything, record every current reply string with `ryoku-shell <cmd>` in a headless run (feature on and off, bad verb) into `/work/.scratch/replies-before.txt`.
 Context: See Shared context.
 Check: build + tests pass; the same replies recorded after the change are identical (`cmp`); all `scripts/check-*.sh` PASS.
-Notes:
+Notes: New `src/loop/commands.zig` (`answer`, `usageLine`, `parseVerb`, `ok_reply`/`disabled_reply`, `errorLine`) parses, runs, shows and replies once for every feature command; `client_requests.zig` keeps only receive + ping/quit/reload. Launcher/power/overview/settings sources gained `command(verb)` (their old `reply` now wraps it, left for stage 2 to delete along with `SettingsSource.isWindowVerb`); `osd_requests.replyFor` writes into the caller's buffer. Clipboard, screenshot, wallpaper still parse their own words via `reply`. 104 client replies (off/on/bad verb) cmp-identical; 28/28 checks PASS; architecture.md section 2 socket paragraph updated.
 
 ## Stage 2: Command-only features leave the poll table
 Model: sonnet

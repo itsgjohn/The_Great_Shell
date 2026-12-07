@@ -103,9 +103,12 @@ hang either of them.
 The daemon's commands (the first word of the line) are listed in
 `protocol.Command`: `ping`, `quit`, `reload`, `notifications`, `dnd`,
 `volume`, `brightness`, `launcher`, `power`, `overview`, `lock`, `clipboard`,
-`controls`, `wallpaper`, `screenshot`, `settings`. They are answered in
-[src/loop/client_requests.zig](../src/loop/client_requests.zig). A command for
-a feature that is turned off replies `disabled`.
+`controls`, `wallpaper`, `screenshot`, `settings`.
+[src/loop/client_requests.zig](../src/loop/client_requests.zig) answers the
+loop's own (`ping`, `quit`, `reload`) and hands every feature command to
+[src/loop/commands.zig](../src/loop/commands.zig), which parses the verb,
+runs it, shows the result and sends the one reply. A command for a feature
+that is turned off replies `disabled`.
 
 Examples:
 

@@ -67,10 +67,15 @@ pub const LauncherSource = struct {
     pub fn reply(self: *LauncherSource, argument: ?[]const u8) []const u8 {
         const word = argument orelse return usage_reply;
         const verb = std.meta.stringToEnum(launcher_module.Verb, word) orelse return usage_reply;
-        return switch (self.launcher.command(verb)) {
+        return switch (self.command(verb)) {
             .done => ok_reply,
             .disabled => disabled_reply,
         };
+    }
+
+    /// Runs `verb` on the launcher (the `launcher` command).
+    pub fn command(self: *LauncherSource, verb: launcher_module.Verb) launcher_module.CommandResult {
+        return self.launcher.command(verb);
     }
 
     /// Handles one pressed or repeated key. True when the panel must be shown the

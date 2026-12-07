@@ -79,16 +79,21 @@ pub const PowerSource = struct {
         self.show(bars);
     }
 
-    /// Runs `power <argument>` and returns the reply line. What the system
-    /// allows is asked only when the command opens the menu.
+    /// Runs `power <argument>` and returns the reply line.
     pub fn reply(self: *PowerSource, argument: ?[]const u8) []const u8 {
         const word = argument orelse return usage_reply;
         const verb = std.meta.stringToEnum(power_menu.Verb, word) orelse return usage_reply;
-        const availability = if (self.menu.wouldOpen(verb)) power_actions.queryAvailability() else power_state.Availability{};
-        return switch (self.menu.command(verb, availability)) {
+        return switch (self.command(verb)) {
             .done => ok_reply,
             .disabled => disabled_reply,
         };
+    }
+
+    /// Runs `verb` on the menu (the `power` command). What the system
+    /// allows is asked only when the verb opens the menu.
+    pub fn command(self: *PowerSource, verb: power_menu.Verb) power_menu.CommandResult {
+        const availability = if (self.menu.wouldOpen(verb)) power_actions.queryAvailability() else power_state.Availability{};
+        return self.menu.command(verb, availability);
     }
 
     /// Handles one pressed or repeated key. True when the panel must be shown the

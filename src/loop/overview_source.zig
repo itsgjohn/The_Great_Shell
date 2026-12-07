@@ -86,19 +86,24 @@ pub const OverviewSource = struct {
         self.show(bars);
     }
 
-    /// Runs `overview <argument>` and returns the reply line. Mango is asked
-    /// only when the command opens the overview; `watched` is the bars'
-    /// Mango state, if they follow Mango.
+    /// Runs `overview <argument>` and returns the reply line.
     pub fn reply(self: *OverviewSource, argument: ?[]const u8, watched: ?*const MangoState) []const u8 {
         const word = argument orelse return usage_reply;
         const verb = std.meta.stringToEnum(overview_model.Verb, word) orelse return usage_reply;
-        if (self.model.wouldOpen(verb)) self.fetch(watched);
-        const result = self.model.command(verb);
-        self.releaseWhenClosed();
-        return switch (result) {
+        return switch (self.command(verb, watched)) {
             .done => ok_reply,
             .disabled => disabled_reply,
         };
+    }
+
+    /// Runs `verb` on the overview (the `overview` command). Mango is asked
+    /// only when the verb opens the overview; `watched` is the bars' Mango
+    /// state, if they follow Mango.
+    pub fn command(self: *OverviewSource, verb: overview_model.Verb, watched: ?*const MangoState) overview_model.CommandResult {
+        if (self.model.wouldOpen(verb)) self.fetch(watched);
+        const result = self.model.command(verb);
+        self.releaseWhenClosed();
+        return result;
     }
 
     /// Fetches the windows again after Mango reported a change. True when

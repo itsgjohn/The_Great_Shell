@@ -84,11 +84,17 @@ pub const SettingsSource = struct {
     /// Runs `settings <verb> [section]` and returns the reply line.
     pub fn reply(self: *SettingsSource, verb_word: ?[]const u8, section: ?[]const u8) []const u8 {
         const verb = std.meta.stringToEnum(settings_window.Verb, verb_word orelse return usage_reply) orelse return usage_reply;
-        return switch (self.window.command(verb, section)) {
+        return switch (self.command(verb, section)) {
             .done => ok_reply,
             .disabled => disabled_reply,
             .unknown_section => unknown_section_reply,
         };
+    }
+
+    /// Runs `verb` on the window (the `settings toggle|show|hide` command),
+    /// opening it on `section` when one is named.
+    pub fn command(self: *SettingsSource, verb: settings_window.Verb, section: ?[]const u8) settings_window.CommandResult {
+        return self.window.command(verb, section);
     }
 
     /// Opens the window on its current page (the control centre's button).
