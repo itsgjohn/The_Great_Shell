@@ -1,0 +1,13 @@
+{
+  "colors": {
+    "error": { "dark": "#ffb4ab", "default": "#ffb4ab", "light": "#ba1a1a" },
+    "on_surface": { "dark": "#f1dfdc", "default": "#f1dfdc", "light": "#241917" },
+    "primary": { "dark": "#ffb4a8", "default": "#ffb4a8", "light": "#904b40" },
+    "surface": { "dark": "#1a1110", "default": "#1a1110", "light": "#fff8f6" },
+    "surface_container_high": { "dark": "#322826", "default": "#322826", "light": "#f7e4e1" }
+  },
+  "image": "/pics/red.png",
+  "is_dark_mode": true,
+  "mode": "dark",
+  "palettes": { "primary": { "0": "#000000", "100": "#ffffff" } }
+}

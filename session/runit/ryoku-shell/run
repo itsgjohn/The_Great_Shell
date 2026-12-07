@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Optional runit user service for the Ryoku shell. Written by
+# `ryoku-shell install-session --runit`.
+#
+# You do not need this. The default start path is the `exec_once=` line in the
+# Mango snippet: the shell then starts and stops together with Mango. Use this
+# service only if you want runit to restart the shell when it crashes.
+#
+# Limit: runit does not start inside the Wayland session, so the shell cannot
+# find the compositor by itself. WAYLAND_DISPLAY and XDG_RUNTIME_DIR must be in
+# the environment of your user runsvdir. Start that runsvdir from Mango
+# (for example with an `exec_once=` line) so it inherits them.
+exec 2>&1
+exec "${RYOKU_SHELL:-$HOME/.local/bin/ryoku-shell}" daemon

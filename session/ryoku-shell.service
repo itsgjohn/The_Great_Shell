@@ -1,0 +1,15 @@
+[Unit]
+Description=Ryoku shell
+PartOf=graphical-session.target
+After=graphical-session.target
+# Stop retrying when the shell cannot start (for example no compositor).
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+ExecStart=%h/.local/bin/ryoku-shell daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
