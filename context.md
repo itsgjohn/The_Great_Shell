@@ -249,7 +249,7 @@ Ryoku shell.
   the bar set. It owns their showing, input (one key-repeat timer, pointer
   hit-tests) and lost surfaces; sources hand it a view. `src/loop/overlay_routes.zig`
   sends keys and clicks to the sources. The idle inhibitor is in
-  `src/loop/controls_source.zig`.
+  `src/loop/controls_feature.zig`.
   `scripts/check-launcher.sh` (27 PASS).
 - Power menu (opt-in `[power] enabled = false`; off means nothing is created,
   verbs reply `disabled`): `src/power/`. A centred overlay with Lock, Suspend,
@@ -360,7 +360,7 @@ Ryoku shell.
   and never logged. Debug-only test hook `RYOKU_TEST_KEYRING_ANSWER`. Test
   fake: `zig build fake-keyring-client <expected> [password|confirm]`.
 - Prompt surface (`src/prompt/`, shared by both backends, joined by
-  `src/loop/prompt_source.zig`): a card with the password field
+  `src/loop/prompt_feature.zig`): a card with the password field
   (`src/password_field/`), Return submits, Escape and backdrop click cancel.
   `scripts/check-prompts.sh` (34 PASS) runs both backends headless against the
   fakes.
@@ -423,7 +423,11 @@ Ryoku shell.
 - `zig build test` runs every file with a `test` block (1231 tests): each is
   listed in `src/test_modules.zig`, and `scripts/check-test-list.sh` (a step
   of `zig build test`) fails the build when one is missing.
-- Roadmap tasks 1-38 are done. Next: task 39.
+- Commands: `src/loop/commands.zig` parses, runs, shows and replies for every
+  feature command; launcher, power, controls, overview, settings and prompt are
+  `*_feature.zig` (no poll slots; `Sources` skips them). Shared reply lines are
+  `ok_line` and `disabled_line` in `src/ipc/protocol.zig`.
+- Roadmap tasks 1-39 are done. Next: task 40.
 
 ## Container
 

@@ -18,11 +18,10 @@ const lock_panel = @import("../lock/lock_panel.zig");
 const AuthCheck = @import("../lock/auth_check.zig").AuthCheck;
 const AuthTarget = @import("../lock/auth_target.zig").AuthTarget;
 const AuthResult = @import("../lock/auth_protocol.zig").AuthResult;
+const protocol = @import("../ipc/protocol.zig");
 const ClockTimer = @import("../clock/clock_timer.zig").ClockTimer;
 const power_actions = @import("../power/power_actions.zig");
 
-const ok_reply = "ok\n";
-const disabled_reply = "disabled\n";
 const already_locked_reply = "already locked\n";
 const cannot_lock_reply = "err cannot lock the screen (see the shell's log)\n";
 
@@ -150,7 +149,7 @@ pub const LockSource = struct {
     /// Runs `lock` and returns the reply line. The surfaces that take the
     /// keyboard must already be hidden.
     pub fn lock(self: *LockSource, bars: *BarSet) []const u8 {
-        if (!self.settings.enabled) return disabled_reply;
+        if (!self.settings.enabled) return protocol.disabled_line;
         if (self.state.isActive()) return already_locked_reply;
         // Without a user to check, nobody could unlock again.
         self.target = AuthTarget.fromSettings(&self.settings) catch |err| {
@@ -164,7 +163,7 @@ pub const LockSource = struct {
         self.state.beginLock();
         self.openClock();
         self.show(bars);
-        return ok_reply;
+        return protocol.ok_line;
     }
 
     /// True while the screen is locked or about to be.
@@ -238,7 +237,7 @@ test "lock replies disabled while [lock] is off and keys do nothing" {
     defer source.close();
     source.sync(&schema.Config{});
     var bars: BarSet = undefined;
-    try std.testing.expectEqualStrings(disabled_reply, source.lock(&bars));
+    try std.testing.expectEqualStrings(protocol.disabled_line, source.lock(&bars));
     try std.testing.expect(!source.isActive());
     try std.testing.expect(!source.handleKey(.{ .symbol = 'a', .text = .{}, .modifiers = .{}, .state = .pressed }));
 }

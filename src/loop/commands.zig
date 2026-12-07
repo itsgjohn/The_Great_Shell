@@ -10,6 +10,7 @@
 
 const std = @import("std");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
+const schema = @import("../config/schema.zig");
 const ConfigStore = @import("../config/config_store.zig").ConfigStore;
 const protocol = @import("../ipc/protocol.zig");
 const Request = @import("../ipc/server.zig").Request;
@@ -24,10 +25,6 @@ const control_centre = @import("../controls/control_centre.zig");
 const overview_model = @import("../overview/overview_model.zig");
 const settings_window = @import("../settings/settings_window.zig");
 
-/// The reply to a command that did what it was asked.
-pub const ok_reply = "ok\n";
-/// The reply to a command for a feature that is turned off.
-pub const disabled_reply = "disabled\n";
 const unknown_section_reply = "err unknown section\n";
 
 const launcher_usage = usageLine("launcher", launcher_module.Verb);
@@ -94,10 +91,7 @@ fn replyFor(context: Context, request: *Request, command: protocol.Command, buff
         .ping, .quit, .reload => unreachable,
         .notifications, .dnd => notificationsReply(context, request, command, buffer),
         .volume, .brightness => .fixed(osd_requests.replyFor(buffer, context.io, sources, &context.store.config.osd, command, request)),
-        .launcher => .fixed(launcherReply(context, request.argument())),
-        .power => .fixed(powerReply(context, request.argument())),
-        .controls => .fixed(controlsReply(context, request.argument())),
-        .overview => .fixed(overviewReply(context, request.argument())),
+        .launcher, .power, .controls, .overview => .fixed(toggleReply(context, command, request.argument())),
         .settings => .fixed(settingsReply(context, request, buffer)),
         .clipboard => .fixed(clipboardReply(context, request)),
         .screenshot => .fixed(screenshotReply(context, request)),
@@ -109,49 +103,81 @@ fn replyFor(context: Context, request: *Request, command: protocol.Command, buff
 // The reply for a command that either ran or found its feature off.
 fn doneReply(result: anytype) []const u8 {
     return switch (result) {
-        .done => ok_reply,
-        .disabled => disabled_reply,
+        .done => protocol.ok_line,
+        .disabled => protocol.disabled_line,
     };
 }
 
-fn launcherReply(context: Context, word: ?[]const u8) []const u8 {
-    const verb = parseVerb(launcher_module.Verb, word) orelse return launcher_usage;
-    const reply = doneReply(context.sources.launcher.command(verb));
-    context.sources.launcher.show(context.bars);
+// Parses `word` as a verb of `command`, runs it and returns the reply; null
+// when `word` is no verb. Nothing is shown here, so tests can call it without
+// a screen.
+fn toggleVerbReply(sources: *Sources, command: protocol.Command, word: ?[]const u8) ?[]const u8 {
+    switch (command) {
+        .launcher => {
+            const verb = parseVerb(launcher_module.Verb, word) orelse return null;
+            return doneReply(sources.launcher.command(verb));
+        },
+        .power => {
+            const verb = parseVerb(power_menu.Verb, word) orelse return null;
+            return doneReply(sources.power.command(verb));
+        },
+        .controls => {
+            const verb = parseVerb(control_centre.Verb, word) orelse return null;
+            return doneReply(sources.controls.command(verb));
+        },
+        .overview => {
+            const verb = parseVerb(overview_model.Verb, word) orelse return null;
+            return doneReply(sources.overview.command(verb, sources.mango.watchedState()));
+        },
+        else => unreachable,
+    }
+}
+
+// The usage line of a toggle command.
+fn toggleUsage(command: protocol.Command) []const u8 {
+    return switch (command) {
+        .launcher => launcher_usage,
+        .power => power_usage,
+        .controls => controls_usage,
+        .overview => overview_usage,
+        else => unreachable,
+    };
+}
+
+// Hands the bars what the feature of a toggle command shows now.
+fn showToggleFeature(context: Context, command: protocol.Command) void {
+    const sources = context.sources;
+    switch (command) {
+        .launcher => sources.launcher.show(context.bars),
+        .power => sources.power.show(context.bars),
+        .controls => sources.controls.show(context.bars),
+        .overview => sources.overview.show(context.bars),
+        else => unreachable,
+    }
+}
+
+// Runs a toggle command, shows the result and returns the reply.
+fn toggleReply(context: Context, command: protocol.Command, word: ?[]const u8) []const u8 {
+    const reply = toggleVerbReply(context.sources, command, word) orelse return toggleUsage(command);
+    showToggleFeature(context, command);
     return reply;
 }
 
-fn powerReply(context: Context, word: ?[]const u8) []const u8 {
-    const verb = parseVerb(power_menu.Verb, word) orelse return power_usage;
-    const reply = doneReply(context.sources.power.command(verb));
-    context.sources.power.show(context.bars);
-    return reply;
+// `settings toggle|show|hide [section]` drives the window; null when `word`
+// is none of those, so the file verbs can take it.
+fn settingsWindowReply(sources: *Sources, word: ?[]const u8, section: ?[]const u8) ?[]const u8 {
+    const verb = parseVerb(settings_window.Verb, word) orelse return null;
+    return switch (sources.settings.command(verb, section)) {
+        .done => protocol.ok_line,
+        .disabled => protocol.disabled_line,
+        .unknown_section => unknown_section_reply,
+    };
 }
 
-fn controlsReply(context: Context, word: ?[]const u8) []const u8 {
-    const verb = parseVerb(control_centre.Verb, word) orelse return controls_usage;
-    const reply = doneReply(context.sources.controls.command(verb));
-    context.sources.controls.show(context.bars);
-    return reply;
-}
-
-fn overviewReply(context: Context, word: ?[]const u8) []const u8 {
-    const verb = parseVerb(overview_model.Verb, word) orelse return overview_usage;
-    const reply = doneReply(context.sources.overview.command(verb, context.sources.mango.watchedState()));
-    context.sources.overview.show(context.bars);
-    return reply;
-}
-
-// `settings toggle|show|hide [section]` drives the window; every other verb
-// (`get`, `set`, `reset`, or none) reads or writes the file. A write changes
-// only the file; the config watcher reloads the shell from it.
+// `settings get|set|reset` read or write the file. A write changes only the
+// file; the config watcher reloads the shell from it.
 fn settingsReply(context: Context, request: *const Request, buffer: []u8) []const u8 {
-    if (parseVerb(settings_window.Verb, request.lineWord(1))) |verb| {
-        const reply = switch (context.sources.settings.command(verb, request.lineWord(2))) {
-            .done => ok_reply,
-            .disabled => disabled_reply,
-            .unknown_section => unknown_section_reply,
-        };
+    if (settingsWindowReply(context.sources, request.lineWord(1), request.lineWord(2))) |reply| {
         context.sources.settings.show(context.bars);
         return reply;
     }
@@ -200,13 +226,6 @@ pub fn errorLine(buffer: []u8, message: []const u8) []const u8 {
     return protocol.errorReply(buffer, message) catch unreachable;
 }
 
-test "the usage line lists the verbs in order" {
-    try std.testing.expectEqualStrings("err usage: launcher toggle|show|hide\n", launcher_usage);
-    try std.testing.expectEqualStrings("err usage: power toggle|show|hide\n", power_usage);
-    try std.testing.expectEqualStrings("err usage: controls toggle|show|hide\n", controls_usage);
-    try std.testing.expectEqualStrings("err usage: overview toggle|show|hide\n", overview_usage);
-}
-
 test "a verb is parsed only from a known word" {
     const Verb = enum { toggle, show, hide };
     try std.testing.expectEqual(Verb.show, parseVerb(Verb, "show").?);
@@ -215,8 +234,8 @@ test "a verb is parsed only from a known word" {
 }
 
 test "a done or disabled result has its reply" {
-    try std.testing.expectEqualStrings(ok_reply, doneReply(launcher_module.CommandResult.done));
-    try std.testing.expectEqualStrings(disabled_reply, doneReply(power_menu.CommandResult.disabled));
+    try std.testing.expectEqualStrings(protocol.ok_line, doneReply(launcher_module.CommandResult.done));
+    try std.testing.expectEqualStrings(protocol.disabled_line, doneReply(power_menu.CommandResult.disabled));
 }
 
 test "an error line fits the reply buffer even for a long message" {
@@ -225,4 +244,51 @@ test "an error line fits the reply buffer even for a long message" {
     const line = errorLine(&buffer, &long_message);
     try std.testing.expect(std.mem.endsWith(u8, line, "\n"));
     try std.testing.expect(line.len <= buffer.len);
+}
+
+// "hide" is the good verb: it needs nothing from the system and never opens
+// a surface, so the test runs without a screen.
+const toggle_commands = [_]protocol.Command{ .launcher, .power, .controls, .overview };
+const good_verb = "hide";
+
+// Checks every command with the features in one state: a bad or missing verb
+// has no reply (the caller sends the usage line), a good verb has `good_reply`.
+fn expectReplies(sources: *Sources, good_reply: []const u8) !void {
+    for (toggle_commands) |command| {
+        try std.testing.expect(toggleVerbReply(sources, command, "bogus") == null);
+        try std.testing.expect(toggleVerbReply(sources, command, null) == null);
+        try std.testing.expectEqualStrings(good_reply, toggleVerbReply(sources, command, good_verb).?);
+    }
+    try std.testing.expect(settingsWindowReply(sources, "bogus", null) == null);
+    try std.testing.expect(settingsWindowReply(sources, null, null) == null);
+    try std.testing.expectEqualStrings(good_reply, settingsWindowReply(sources, good_verb, null).?);
+}
+
+test "every toggle command answers usage, disabled and ok" {
+    var sources = Sources.init(std.testing.io, std.testing.allocator, .{
+        .launcher = .{ .apps = .{ .data_home = ".zig-cache/tmp/no-such-launcher-data", .data_dirs = ".zig-cache/tmp/no-such-launcher-data" } },
+    });
+    defer sources.close();
+    const usage_lines = [_][]const u8{
+        "err usage: launcher toggle|show|hide\n",
+        "err usage: power toggle|show|hide\n",
+        "err usage: controls toggle|show|hide\n",
+        "err usage: overview toggle|show|hide\n",
+    };
+    for (toggle_commands, usage_lines) |command, line| try std.testing.expectEqualStrings(line, toggleUsage(command));
+
+    try expectReplies(&sources, protocol.disabled_line);
+
+    var config = schema.Config{};
+    // No bar modules, so no source logs about a missing Mango.
+    config.bar.left = .{};
+    config.bar.center = .{};
+    config.bar.right = .{};
+    config.launcher.enabled = true;
+    config.power.enabled = true;
+    config.controls.enabled = true;
+    config.overview.enabled = true;
+    config.settings.enabled = true;
+    sources.sync(&config);
+    try expectReplies(&sources, protocol.ok_line);
 }

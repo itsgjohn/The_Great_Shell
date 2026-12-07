@@ -217,9 +217,11 @@ Some terms:
 
 ### Sources
 
-Optional features plug into the loop as **sources**. Each is a struct in its
-own file under [src/loop/](../src/loop/), all gathered in one table, `Sources`,
-in [src/loop/sources.zig](../src/loop/sources.zig). Every source has the same
+Optional parts plug into the loop as **sources** (something with file
+descriptors to poll) or **features** (an overlay with nothing to poll, only
+commands, keys and clicks). Each is a struct in its own file under
+[src/loop/](../src/loop/), all gathered in one table, `Sources`, in
+[src/loop/sources.zig](../src/loop/sources.zig). Every source has the same
 shape:
 
 | Member | Job |
@@ -231,9 +233,20 @@ shape:
 | `process(slots)` | Handle its ready slots; return true when the bars should be shown its state again. |
 | `show(bars)` | Hand its state to the bars and overlays. |
 
+A feature (launcher, power menu, control centre, overview, settings window,
+password prompt) has only `sync`, `close` and `show`, in files
+whose names end in "_feature". It declares no `slot_count`, and the table skips
+`setPollFds` and `process` for any member without one. The control centre is
+the one feature the loop also asks for a timeout (`uptimeTimeout`), because
+its header shows the uptime. A feature's commands (`launcher toggle`) are not
+answered by the feature: the command module,
+[src/loop/commands.zig](../src/loop/commands.zig), parses the verb, calls the
+feature's `command(verb)`, shows the result and sends the reply. Its usage
+line is built from the feature's `Verb` enum.
+
 `Sources` loops over its fields with `inline for`, so the event loop calls
 `sources.sync`, `sources.setPollFds`, `sources.process` and `sources.show`
-once and every source takes part. This is the one place the code uses
+once and every member takes part. This is the one place the code uses
 comptime to remove repetition.
 
 **Why "a feature left out costs nothing" holds:** a source's `sync` is the
@@ -651,7 +664,7 @@ writes the colours file the theme watches.
 **Prompts** (`[polkit] enabled`, `[keyring] enabled`), [src/prompt/](../src/prompt/)
 and [src/password_field/](../src/password_field/). One password card shared by
 the polkit agent and the keyring prompter (section 9), joined to the loop by
-[src/loop/prompt_source.zig](../src/loop/prompt_source.zig).
+[src/loop/prompt_feature.zig](../src/loop/prompt_feature.zig).
 
 **Screenshot** (`[screenshot] enabled`), [src/screenshot/](../src/screenshot/).
 Captures every output into memory first, then shows a frozen, dimmed overlay to
@@ -840,7 +853,9 @@ Say the new module is `weather`.
    in [src/bar/bar_painter.zig](../src/bar/bar_painter.zig). If it draws an
    icon, list it in [src/bar/icon_policy.zig](../src/bar/icon_policy.zig).
 5. If it needs data from outside, write *src/loop/weather_source.zig* with the
-   source shape from section 3. Its `sync` must open only when
+   source shape from section 3 (a thing with nothing to poll is a
+   feature file with no `slot_count`, and its commands go in
+   [src/loop/commands.zig](../src/loop/commands.zig)). Its `sync` must open only when
    `config.bar.shows(.weather)`. Add a field to `Sources` in
    [src/loop/sources.zig](../src/loop/sources.zig).
 6. Add the new files to [src/test_modules.zig](../src/test_modules.zig).
@@ -863,7 +878,9 @@ Say the new module is `weather`.
    [`Screen`](../src/overlays/overlay_screen.zig); the source calls
    `bars.showOverlay(.NAME, view)`. Nothing else in the set is named per
    overlay: the set's `inline for` loops reach the new field by itself.
-4. A loop source *src/loop/NAME_source.zig* and a field in `Sources`.
+4. A loop feature *src/loop/NAME_feature.zig* (or a source file when it
+   polls something) and a field in `Sources`; a command goes in
+   [src/loop/commands.zig](../src/loop/commands.zig).
 5. Input, if it needs any: a keyboard overlay adds `keyboardInUse`, which
    gives it the set's one key-repeat timer and the key drain; an overlay that
    takes clicks adds `pointerInput`. Then add a case to the switches in

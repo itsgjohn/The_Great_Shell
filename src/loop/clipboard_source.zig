@@ -28,9 +28,7 @@ const max_senders = 4;
 const receiver_slot = 0;
 const first_sender_slot = 1;
 
-const usage_reply = "err usage: clipboard toggle|show|hide|list|clear|copy <index>\n";
-const ok_reply = "ok\n";
-const disabled_reply = "disabled\n";
+const usage_line = "err usage: clipboard toggle|show|hide|list|clear|copy <index>\n";
 const no_entry_reply = "err no such entry\n";
 const unsupported_reply = "err the compositor has no data-control\n";
 const copy_failed_reply = "err cannot set the selection\n";
@@ -197,7 +195,7 @@ pub const ClipboardSource = struct {
         if (png.len > self.clipboard.settings.max_entry_bytes) return false;
         const bytes = self.allocator.dupe(u8, png) catch return false;
         self.storeAndCount(.image, bytes);
-        return std.mem.eql(u8, self.copy(0), ok_reply);
+        return std.mem.eql(u8, self.copy(0), protocol.ok_line);
     }
 
     fn storeAndCount(self: *ClipboardSource, kind: mime.Kind, bytes: []u8) void {
@@ -207,29 +205,29 @@ pub const ClipboardSource = struct {
 
     /// Runs `clipboard <argument> [value]` and returns the reply text.
     pub fn reply(self: *ClipboardSource, argument: ?[]const u8, value: ?[]const u8) []const u8 {
-        const verb = std.meta.stringToEnum(Verb, argument orelse return usage_reply) orelse return usage_reply;
-        if (!self.clipboard.isEnabled()) return disabled_reply;
+        const verb = std.meta.stringToEnum(Verb, argument orelse return usage_line) orelse return usage_line;
+        if (!self.clipboard.isEnabled()) return protocol.disabled_line;
         return switch (verb) {
             .show => {
                 self.picker.open(&self.clipboard);
-                return ok_reply;
+                return protocol.ok_line;
             },
             .hide => {
                 self.picker.hide();
-                return ok_reply;
+                return protocol.ok_line;
             },
             .toggle => {
                 if (self.picker.is_open) self.picker.hide() else self.picker.open(&self.clipboard);
-                return ok_reply;
+                return protocol.ok_line;
             },
             .list => self.listReply(),
             .clear => {
                 self.clipboard.clear();
                 if (self.picker.is_open) self.picker.refresh(&self.clipboard);
-                return ok_reply;
+                return protocol.ok_line;
             },
             .copy => {
-                const index = std.fmt.parseInt(usize, value orelse return usage_reply, 10) catch return usage_reply;
+                const index = std.fmt.parseInt(usize, value orelse return usage_line, 10) catch return usage_line;
                 return self.copy(index);
             },
         };
@@ -250,14 +248,14 @@ pub const ClipboardSource = struct {
         self.outgoing = bytes;
         std.log.info("clipboard: copy {d}", .{index});
         self.clipboard.markCopied(index);
-        return ok_reply;
+        return protocol.ok_line;
     }
 
     fn listReply(self: *ClipboardSource) []const u8 {
         var writer = std.Io.Writer.fixed(&self.reply_buffer);
-        self.clipboard.writeList(&writer, self.reply_buffer.len) catch return ok_reply;
+        self.clipboard.writeList(&writer, self.reply_buffer.len) catch return protocol.ok_line;
         // An empty history is plain success: the client prints nothing.
-        if (writer.end == 0) return ok_reply;
+        if (writer.end == 0) return protocol.ok_line;
         return writer.buffered();
     }
 
@@ -338,20 +336,20 @@ fn logSkip(reason: mime.SkipReason) void {
 test "the commands answer disabled while off and check their words" {
     var source = ClipboardSource.init(std.testing.io, std.testing.allocator, .{});
     defer source.close();
-    try std.testing.expectEqualStrings(disabled_reply, source.reply("list", null));
-    try std.testing.expectEqualStrings(usage_reply, source.reply("bogus", null));
-    try std.testing.expectEqualStrings(usage_reply, source.reply(null, null));
+    try std.testing.expectEqualStrings(protocol.disabled_line, source.reply("list", null));
+    try std.testing.expectEqualStrings(usage_line, source.reply("bogus", null));
+    try std.testing.expectEqualStrings(usage_line, source.reply(null, null));
     var config = schema.Config{};
     config.clipboard.enabled = true;
     config.clipboard.persist_starred = false;
     source.sync(&config);
-    try std.testing.expectEqualStrings(ok_reply, source.reply("list", null));
-    try std.testing.expectEqualStrings(usage_reply, source.reply("copy", "x"));
+    try std.testing.expectEqualStrings(protocol.ok_line, source.reply("list", null));
+    try std.testing.expectEqualStrings(usage_line, source.reply("copy", "x"));
     try std.testing.expectEqualStrings(no_entry_reply, source.reply("copy", "0"));
     source.clipboard.store(.text, try std.testing.allocator.dupe(u8, "hi"));
     try std.testing.expectEqualStrings("0 text hi\n", source.reply("list", null));
     // No compositor in the tests, so there is nothing to set.
     try std.testing.expectEqualStrings(unsupported_reply, source.reply("copy", "0"));
-    try std.testing.expectEqualStrings(ok_reply, source.reply("clear", null));
-    try std.testing.expectEqualStrings(ok_reply, source.reply("list", null));
+    try std.testing.expectEqualStrings(protocol.ok_line, source.reply("clear", null));
+    try std.testing.expectEqualStrings(protocol.ok_line, source.reply("list", null));
 }

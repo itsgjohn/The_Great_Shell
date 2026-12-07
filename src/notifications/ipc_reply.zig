@@ -6,15 +6,15 @@ const std = @import("std");
 const protocol = @import("../ipc/protocol.zig");
 const Server = @import("server.zig").Server;
 
-const disabled_reply = "err notifications are disabled\n";
-const notifications_usage_reply = "err usage: notifications list|clear\n";
-const dnd_usage_reply = "err usage: dnd on|off|toggle\n";
+const off_line = "err notifications are disabled\n";
+const notifications_usage_line = "err usage: notifications list|clear\n";
+const dnd_usage_line = "err usage: dnd on|off|toggle\n";
 const ok_reply = "ok\n";
 
 /// The reply line(s) for `command` with `argument`, owned by the caller.
 /// `server` is null while notifications are off in the config.
 pub fn replyFor(allocator: std.mem.Allocator, server: ?*Server, command: protocol.Command, argument: ?[]const u8) ![]u8 {
-    const running = server orelse return allocator.dupe(u8, disabled_reply);
+    const running = server orelse return allocator.dupe(u8, off_line);
     return switch (command) {
         .notifications => notificationsReply(allocator, running, argument orelse ""),
         .dnd => dndReply(allocator, running, argument orelse ""),
@@ -27,7 +27,7 @@ fn notificationsReply(allocator: std.mem.Allocator, server: *Server, argument: [
         server.clear();
         return allocator.dupe(u8, ok_reply);
     }
-    if (!std.mem.eql(u8, argument, "list")) return allocator.dupe(u8, notifications_usage_reply);
+    if (!std.mem.eql(u8, argument, "list")) return allocator.dupe(u8, notifications_usage_line);
     var text: std.Io.Writer.Allocating = .init(allocator);
     errdefer text.deinit();
     try server.writeHistory(&text.writer);
@@ -45,7 +45,7 @@ fn dndReply(allocator: std.mem.Allocator, server: *Server, argument: []const u8)
     else if (std.mem.eql(u8, argument, "toggle"))
         !was_on
     else
-        return allocator.dupe(u8, dnd_usage_reply);
+        return allocator.dupe(u8, dnd_usage_line);
     if (on != was_on) server.setDnd(on);
     return allocator.dupe(u8, if (on) "on\n" else "off\n");
 }
@@ -68,8 +68,8 @@ fn expectReply(server: ?*Server, command: protocol.Command, argument: ?[]const u
 }
 
 test "commands on a disabled server say so" {
-    try expectReply(null, .notifications, "list", disabled_reply);
-    try expectReply(null, .dnd, "on", disabled_reply);
+    try expectReply(null, .notifications, "list", off_line);
+    try expectReply(null, .dnd, "on", off_line);
 }
 
 test "list, clear and dnd answer from the server" {
@@ -89,9 +89,9 @@ test "list, clear and dnd answer from the server" {
     try expectReply(server, .dnd, "toggle", "on\n");
     try std.testing.expect(server.store.settings.dnd);
     try expectReply(server, .dnd, "off", "off\n");
-    try expectReply(server, .dnd, null, dnd_usage_reply);
+    try expectReply(server, .dnd, null, dnd_usage_line);
 
     try expectReply(server, .notifications, "clear", ok_reply);
     try expectReply(server, .notifications, "list", ok_reply);
-    try expectReply(server, .notifications, "bogus", notifications_usage_reply);
+    try expectReply(server, .notifications, "bogus", notifications_usage_line);
 }

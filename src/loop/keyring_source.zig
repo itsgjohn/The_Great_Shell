@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Hooks the keyring prompter into the loop: one slot for its session bus,
 //! open only while `[keyring] enabled` is true. The prompt card is drawn by
-//! `prompt_source.zig`; in debug builds the `RYOKU_TEST_KEYRING_ANSWER` variable makes the
+//! `prompt_feature.zig`; in debug builds the `RYOKU_TEST_KEYRING_ANSWER` variable makes the
 //! source answer every prompt with its value, so checks can drive the
 //! protocol without a surface.
 
@@ -111,7 +111,7 @@ pub const KeyringSource = struct {
         };
     }
 
-    /// Nothing to show here: the card is `prompt_source.zig`'s.
+    /// Nothing to show here: the card is `prompt_feature.zig`'s.
     pub fn show(_: *const KeyringSource, _: *BarSet) void {}
 };
 

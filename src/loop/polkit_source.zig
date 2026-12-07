@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Hooks the polkit agent into the loop: one slot for its system bus and one
 //! for the helper of the shown request, open only while `[polkit] enabled`
-//! is true. The prompt card is drawn by `prompt_source.zig`; in debug builds the
+//! is true. The prompt card is drawn by `prompt_feature.zig`; in debug builds the
 //! `RYOKU_TEST_POLKIT_ANSWER` variable makes the source answer every
 //! question with its value, so checks can drive the protocol without a
 //! surface.
@@ -143,7 +143,7 @@ pub const PolkitSource = struct {
         };
     }
 
-    /// Nothing to show here: the card is `prompt_source.zig`'s.
+    /// Nothing to show here: the card is `prompt_feature.zig`'s.
     pub fn show(_: *const PolkitSource, _: *BarSet) void {}
 };
 

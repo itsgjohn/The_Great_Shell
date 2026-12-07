@@ -31,9 +31,7 @@ const window_fetch = @import("../screenshot/window_fetch.zig");
 
 const log = std.log.scoped(.screenshot);
 
-const usage_reply = "err usage: screenshot region|output|window [--now [<output>]]\n";
-const disabled_reply = "disabled\n";
-const ok_reply = "ok\n";
+const usage_line = "err usage: screenshot region|output|window [--now [<output>]]\n";
 const already_open_reply = "err already open\n";
 const no_windows_reply = "err no window geometry\n";
 const now_needs_output_reply = "err --now works only with output\n";
@@ -140,10 +138,10 @@ pub const ScreenshotSource = struct {
     /// the focused output's name, when known; `watched` the bars' Mango
     /// state, if they follow Mango. Show the bars afterwards.
     pub fn reply(self: *ScreenshotSource, words: Words, focused: ?[]const u8, watched: ?*const MangoState) []const u8 {
-        const mode = std.meta.stringToEnum(Mode, words.mode orelse return usage_reply) orelse return usage_reply;
-        if (!self.settings.enabled) return disabled_reply;
+        const mode = std.meta.stringToEnum(Mode, words.mode orelse return usage_line) orelse return usage_line;
+        if (!self.settings.enabled) return protocol.disabled_line;
         const flag = words.flag orelse return self.open(mode, focused, watched);
-        if (!std.mem.eql(u8, flag, now_flag)) return usage_reply;
+        if (!std.mem.eql(u8, flag, now_flag)) return usage_line;
         if (mode != .output) return now_needs_output_reply;
         return self.saveNow(words.output, focused);
     }
@@ -185,7 +183,7 @@ pub const ScreenshotSource = struct {
             return no_windows_reply;
         }
         log.info("screenshot: open {s} ({d} windows)", .{ @tagName(mode), session.selection.window_count });
-        return ok_reply;
+        return protocol.ok_line;
     }
 
     /// Handles one pressed or repeated key of the overlay; shows the bars what changed.
@@ -302,15 +300,15 @@ fn programInPath(path: ?[]const u8, name: []const u8) bool {
 test "the verbs answer disabled while off and check their words" {
     var source = ScreenshotSource.init(std.testing.io, std.testing.allocator, .{});
     defer source.close();
-    try std.testing.expectEqualStrings(usage_reply, source.reply(.{}, null, null));
-    try std.testing.expectEqualStrings(usage_reply, source.reply(.{ .mode = "screen" }, null, null));
-    try std.testing.expectEqualStrings(disabled_reply, source.reply(.{ .mode = "output", .flag = now_flag }, null, null));
-    try std.testing.expectEqualStrings(disabled_reply, source.reply(.{ .mode = "region" }, null, null));
+    try std.testing.expectEqualStrings(usage_line, source.reply(.{}, null, null));
+    try std.testing.expectEqualStrings(usage_line, source.reply(.{ .mode = "screen" }, null, null));
+    try std.testing.expectEqualStrings(protocol.disabled_line, source.reply(.{ .mode = "output", .flag = now_flag }, null, null));
+    try std.testing.expectEqualStrings(protocol.disabled_line, source.reply(.{ .mode = "region" }, null, null));
 
     var config = schema.Config{};
     config.screenshot.enabled = true;
     source.sync(&config);
-    try std.testing.expectEqualStrings(usage_reply, source.reply(.{ .mode = "output", .flag = "--later" }, null, null));
+    try std.testing.expectEqualStrings(usage_line, source.reply(.{ .mode = "output", .flag = "--later" }, null, null));
     try std.testing.expectEqualStrings(now_needs_output_reply, source.reply(.{ .mode = "window", .flag = now_flag }, null, null));
     // No compositor in the tests, so there is nothing to capture.
     try std.testing.expectEqualStrings(unsupported_reply, source.reply(.{ .mode = "output", .flag = now_flag }, null, null));

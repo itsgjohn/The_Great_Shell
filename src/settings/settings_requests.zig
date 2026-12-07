@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Answers `settings get|set|reset <section>.<key> [value]` (the window
-//! verbs `toggle|show|hide` go to `settings_source.zig`): reads a value
+//! verbs `toggle|show|hide` go to `settings_feature.zig`): reads a value
 //! from the loaded config, or writes one into `shell.conf` through the
 //! config writer. The file watcher then reloads the shell, so nothing here
 //! changes the running config. Off (`[settings] enabled = false`) every
@@ -13,9 +13,7 @@ const config_writer = @import("../config/config_writer.zig");
 const ini_reader = @import("../config/ini_reader.zig");
 const protocol = @import("../ipc/protocol.zig");
 
-const usage_reply = "err usage: settings get|set|reset <section>.<key> [value] | settings toggle|show|hide [section]\n";
-const disabled_reply = "disabled\n";
-const ok_reply = "ok\n";
+const usage_line = "err usage: settings get|set|reset <section>.<key> [value] | settings toggle|show|hide [section]\n";
 const target_separator = '.';
 
 /// The verbs of the `settings` command.
@@ -43,10 +41,10 @@ pub const Context = struct {
 /// Runs one `settings` request and returns the reply line, built in
 /// `buffer` (`protocol.max_reply_length` bytes are enough) or a constant.
 pub fn reply(context: Context, words: Words, buffer: []u8) []const u8 {
-    if (!context.config.settings.enabled) return disabled_reply;
-    const verb = std.meta.stringToEnum(Verb, words.verb orelse return usage_reply) orelse return usage_reply;
-    const target = words.target orelse return usage_reply;
-    const split = std.mem.indexOfScalar(u8, target, target_separator) orelse return usage_reply;
+    if (!context.config.settings.enabled) return protocol.disabled_line;
+    const verb = std.meta.stringToEnum(Verb, words.verb orelse return usage_line) orelse return usage_line;
+    const target = words.target orelse return usage_line;
+    const split = std.mem.indexOfScalar(u8, target, target_separator) orelse return usage_line;
     const section = target[0..split];
     const key = target[split + 1 ..];
     if (catalog.find(section, key) == null) return errorLine(buffer, "unknown setting");
@@ -81,7 +79,7 @@ fn resetReply(context: Context, section: []const u8, key: []const u8, buffer: []
 
 fn replyOf(result: WriteResult, buffer: []u8) []const u8 {
     return switch (result) {
-        .written => ok_reply,
+        .written => protocol.ok_line,
         .failed => |reason| errorLine(buffer, reason),
     };
 }
@@ -125,7 +123,7 @@ fn failureReason(err: anyerror, diagnostic: ini_reader.Diagnostic, section: []co
 
 // `max_reply_length` is more than any message here needs.
 fn errorLine(buffer: []u8, message: []const u8) []const u8 {
-    return protocol.errorReply(buffer, message) catch usage_reply;
+    return protocol.errorReply(buffer, message) catch usage_line;
 }
 
 const testing = std.testing;
@@ -138,7 +136,7 @@ test "every verb replies disabled while settings are off" {
     var buffer: [protocol.max_reply_length]u8 = undefined;
     const config = schema.Config{};
     const words = Words{ .verb = "get", .target = "bar.height", .value = null };
-    try testing.expectEqualStrings(disabled_reply, reply(testContext(&config, null), words, &buffer));
+    try testing.expectEqualStrings(protocol.disabled_line, reply(testContext(&config, null), words, &buffer));
 }
 
 test "get replies the loaded value and bad targets are refused" {
@@ -150,8 +148,8 @@ test "get replies the loaded value and bad targets are refused" {
     try testing.expectEqualStrings("bar.right = clock, tray\n", reply(context, .{ .verb = "get", .target = "bar.right", .value = null }, &buffer));
     try testing.expectEqualStrings("bar.label_icon = \n", reply(context, .{ .verb = "get", .target = "bar.label_icon", .value = null }, &buffer));
     try testing.expectEqualStrings("err unknown setting\n", reply(context, .{ .verb = "get", .target = "bar.colour", .value = null }, &buffer));
-    try testing.expectEqualStrings(usage_reply, reply(context, .{ .verb = "get", .target = "bar", .value = null }, &buffer));
-    try testing.expectEqualStrings(usage_reply, reply(context, .{ .verb = "fly", .target = "bar.height", .value = null }, &buffer));
+    try testing.expectEqualStrings(usage_line, reply(context, .{ .verb = "get", .target = "bar", .value = null }, &buffer));
+    try testing.expectEqualStrings(usage_line, reply(context, .{ .verb = "fly", .target = "bar.height", .value = null }, &buffer));
     try testing.expectEqualStrings("err no config file location\n", reply(context, .{ .verb = "set", .target = "bar.height", .value = "40" }, &buffer));
 }
 
@@ -169,10 +167,10 @@ test "set writes the file, a bad value is refused, reset removes the line" {
     const context = testContext(&config, path);
     var buffer: [protocol.max_reply_length]u8 = undefined;
 
-    try testing.expectEqualStrings(ok_reply, reply(context, .{ .verb = "set", .target = "bar.right", .value = "clock, tray" }, &buffer));
+    try testing.expectEqualStrings(protocol.ok_line, reply(context, .{ .verb = "set", .target = "bar.right", .value = "clock, tray" }, &buffer));
     try testing.expectEqualStrings("err number is out of range\n", reply(context, .{ .verb = "set", .target = "animation.duration_scale", .value = "9" }, &buffer));
-    try testing.expectEqualStrings(ok_reply, reply(context, .{ .verb = "set", .target = "bar.height", .value = "40" }, &buffer));
-    try testing.expectEqualStrings(ok_reply, reply(context, .{ .verb = "reset", .target = "bar.height", .value = null }, &buffer));
+    try testing.expectEqualStrings(protocol.ok_line, reply(context, .{ .verb = "set", .target = "bar.height", .value = "40" }, &buffer));
+    try testing.expectEqualStrings(protocol.ok_line, reply(context, .{ .verb = "reset", .target = "bar.height", .value = null }, &buffer));
     const text = try tmp.dir.readFileAlloc(testing.io, "shell.conf", testing.allocator, .limited(4096));
     defer testing.allocator.free(text);
     try testing.expectEqualStrings("# keep\n[settings]\nenabled = true\n\n[bar]\nright = clock, tray\n", text);

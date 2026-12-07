@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Hooks the control centre into the loop: it follows `[controls]`, answers
+//! Hooks the control centre into the loop: it follows `[controls]`, runs
 //! the `controls toggle|show|hide` commands, takes the keys and clicks the
 //! panel delivers, keeps the header's uptime current (the loop's poll
 //! timeout, only while the panel is open and shows the header), runs the
 //! settings command, keeps the idle inhibit toggle's inhibitor, and tells
 //! `sources.zig` when the panel wants the power menu or different data
-//! readers. It needs no poll slots.
+//! readers. It polls nothing.
 
 const std = @import("std");
-const posix = std.posix;
 const schema = @import("../config/schema.zig");
 const BarSet = @import("../bar/bar_set.zig").BarSet;
 const poll_slot = @import("poll_slot.zig");
@@ -28,16 +27,8 @@ const nowMs = @import("../anim/monotonic.zig").nowMs;
 /// turn of the loop hands over a handful of clicks at most.
 const pending_capacity = 8;
 
-const usage_reply = "err usage: controls toggle|show|hide\n";
-const ok_reply = "ok\n";
-const disabled_reply = "disabled\n";
-
-/// The control centre as a loop source (see `sources.zig`).
-pub const ControlsSource = struct {
-    /// Keys and clicks arrive through the Wayland connection; the uptime
-    /// refresh is a poll timeout.
-    pub const slot_count = 0;
-
+/// The control centre as a loop feature (see `sources.zig`).
+pub const ControlsFeature = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
     /// Where the settings command runs; null means the shell's own folder.
@@ -65,94 +56,83 @@ pub const ControlsSource = struct {
     idle_inhibitor: IdleInhibitor = .{},
 
     /// A closed source; `attach` and `sync` set it up.
-    pub fn init(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8) ControlsSource {
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, home: ?[]const u8) ControlsFeature {
         return .{ .io = io, .allocator = allocator, .home = home };
     }
 
     /// Lets the idle inhibitor reach the compositor; `connection` must
     /// outlive the source.
-    pub fn attach(self: *ControlsSource, connection: *const Connection) void {
+    pub fn attach(self: *ControlsFeature, connection: *const Connection) void {
         self.connection = connection;
     }
 
     /// Follows the `[controls]` (and `[power]`) settings.
-    pub fn sync(self: *ControlsSource, config: *const schema.Config) void {
+    pub fn sync(self: *ControlsFeature, config: *const schema.Config) void {
         self.centre.sync(config);
         self.settings_window_on = config.settings.enabled;
         self.followUptime();
     }
 
     /// Hides the panel and lets the screen idle again.
-    pub fn close(self: *ControlsSource) void {
+    pub fn close(self: *ControlsFeature) void {
         self.centre.sync(&schema.Config{});
         self.uptime_due_ms = null;
         self.idle_inhibitor.deinit();
     }
 
     /// True when the compositor can inhibit idle; logs once when it cannot.
-    pub fn idleInhibitAvailable(self: *ControlsSource) bool {
+    pub fn idleInhibitAvailable(self: *ControlsFeature) bool {
         const connection = self.connection orelse return false;
         return self.idle_inhibitor.isAvailable(connection);
     }
 
     /// True while idling is inhibited.
-    pub fn idleInhibited(self: *const ControlsSource) bool {
+    pub fn idleInhibited(self: *const ControlsFeature) bool {
         return self.idle_inhibitor.isOn();
     }
 
     /// Turns the idle inhibit on or off; a failure is logged and leaves it off.
-    pub fn setIdleInhibit(self: *ControlsSource, on: bool) void {
+    pub fn setIdleInhibit(self: *ControlsFeature, on: bool) void {
         const connection = self.connection orelse return;
         self.idle_inhibitor.set(self.allocator, connection, on);
     }
 
     /// Draws the inhibitor's surface when the compositor asked, and lets go
     /// when the compositor closed it. Call once per loop turn.
-    pub fn drawIdleInhibitor(self: *ControlsSource) !void {
+    pub fn drawIdleInhibitor(self: *ControlsFeature) !void {
         try self.idle_inhibitor.update();
     }
 
-    /// Nothing to poll; returns the time left until the uptime changes.
-    pub fn setPollFds(self: *ControlsSource, _: *[slot_count]posix.pollfd) i32 {
+    /// The poll timeout until the uptime changes, or `wait_forever` while it
+    /// is not shown. The controls own no file descriptors to poll.
+    pub fn uptimeTimeout(self: *const ControlsFeature) i32 {
         const due = self.uptime_due_ms orelse return poll_slot.wait_forever;
         return @intCast(std.math.clamp(due - nowMs(), 0, std.math.maxInt(i32)));
     }
 
     /// Refreshes the uptime when its minute has turned; true when the panel
     /// must be shown again.
-    pub fn process(self: *ControlsSource, _: *const [slot_count]posix.pollfd) bool {
+    pub fn refreshUptimeWhenDue(self: *ControlsFeature) bool {
         const due = self.uptime_due_ms orelse return false;
         if (nowMs() < due) return false;
         return self.refreshUptime();
     }
 
     /// Hands the panel what the centre shows (nothing while closed).
-    pub fn show(self: *const ControlsSource, bars: *BarSet) void {
+    pub fn show(self: *const ControlsFeature, bars: *BarSet) void {
         bars.showOverlay(.controls, self.centre.view());
     }
 
     /// The compositor closed a surface of the panel: mark it closed and
     /// hand the panel the empty view.
-    pub fn surfaceGone(self: *ControlsSource, bars: *BarSet) void {
+    pub fn surfaceGone(self: *ControlsFeature, bars: *BarSet) void {
         self.centre.surfaceGone();
         self.followUptime();
         self.show(bars);
     }
 
-    /// Runs `controls <argument>` and returns the reply line. The header's
-    /// facts are read only when the command opens the panel.
-    pub fn reply(self: *ControlsSource, argument: ?[]const u8) []const u8 {
-        const word = argument orelse return usage_reply;
-        const verb = std.meta.stringToEnum(control_centre.Verb, word) orelse return usage_reply;
-        const result = self.command(verb);
-        return switch (result) {
-            .done => ok_reply,
-            .disabled => disabled_reply,
-        };
-    }
-
     /// Runs `verb`, as the bar's controls button does with `toggle`.
-    pub fn command(self: *ControlsSource, verb: control_centre.Verb) control_centre.CommandResult {
+    pub fn command(self: *ControlsFeature, verb: control_centre.Verb) control_centre.CommandResult {
         const facts: control_centre.HeaderFacts = if (self.centre.wouldOpen(verb)) .{
             .user = system_info.userName(),
             .uptime_seconds = system_info.readUptimeSeconds(self.io),
@@ -164,20 +144,20 @@ pub const ControlsSource = struct {
 
     /// Handles one pressed or repeated key; `panel_height` is the panel's height
     /// when known. True when the panel must be shown again.
-    pub fn handleKey(self: *ControlsSource, key: KeyEvent.Key, panel_height: ?u32) bool {
+    pub fn handleKey(self: *ControlsFeature, key: KeyEvent.Key, panel_height: ?u32) bool {
         if (key.state == .repeated and !control_centre.isMovementKey(key.symbol)) return false;
         return self.finish(self.centre.handleKey(key.symbol, panel_height));
     }
 
     /// Handles what the pointer did on the panel or its backdrop. True when
     /// the panel must be shown again.
-    pub fn handlePointer(self: *ControlsSource, input: control_centre.PointerInput) bool {
+    pub fn handlePointer(self: *ControlsFeature, input: control_centre.PointerInput) bool {
         return self.finish(self.centre.handlePointer(input));
     }
 
     /// The readers the panel wants now, when that changed since the last
     /// call; the caller hands them to the sources that own them.
-    pub fn takeDemandChange(self: *ControlsSource) ?Demand {
+    pub fn takeDemandChange(self: *ControlsFeature) ?Demand {
         const demand = self.centre.demand();
         if (std.meta.eql(demand, self.shared_demand)) return null;
         self.shared_demand = demand;
@@ -185,18 +165,18 @@ pub const ControlsSource = struct {
     }
 
     /// True while the panel is open.
-    pub fn isOpen(self: *const ControlsSource) bool {
+    pub fn isOpen(self: *const ControlsFeature) bool {
         return self.centre.is_open;
     }
 
     /// Takes what the readers know now; true when the panel must be shown
     /// again.
-    pub fn setData(self: *ControlsSource, data: panel_data.Data) bool {
+    pub fn setData(self: *ControlsFeature, data: panel_data.Data) bool {
         return self.centre.setData(data);
     }
 
     /// The oldest request from a control not yet carried out, or null.
-    pub fn nextAction(self: *ControlsSource) ?control_centre.Action {
+    pub fn nextAction(self: *ControlsFeature) ?control_centre.Action {
         if (self.pending_len == 0) return null;
         const first = self.pending[0];
         self.pending_len -= 1;
@@ -206,7 +186,7 @@ pub const ControlsSource = struct {
 
     /// Sets the backlight to `percent` for the brightness slider and says so
     /// in the log. The backlight watcher reports the change back.
-    pub fn setBrightness(self: *ControlsSource, osd: *const schema.Osd, percent: u8) void {
+    pub fn setBrightness(self: *ControlsFeature, osd: *const schema.Osd, percent: u8) void {
         std.log.info("controls: set brightness {d}", .{percent});
         _ = brightness_control.apply(self.io, osd, .{ .set = percent }) catch |err| {
             std.log.warn("controls: cannot set the brightness: {s}", .{@errorName(err)});
@@ -214,20 +194,20 @@ pub const ControlsSource = struct {
     }
 
     /// True once after the panel asked for the power menu.
-    pub fn takePowerMenuRequest(self: *ControlsSource) bool {
+    pub fn takePowerMenuRequest(self: *ControlsFeature) bool {
         const wanted = self.power_menu_wanted;
         self.power_menu_wanted = false;
         return wanted;
     }
 
     /// True once after the panel asked for the settings window.
-    pub fn takeSettingsRequest(self: *ControlsSource) bool {
+    pub fn takeSettingsRequest(self: *ControlsFeature) bool {
         const wanted = self.settings_window_wanted;
         self.settings_window_wanted = false;
         return wanted;
     }
 
-    fn finish(self: *ControlsSource, outcome: control_centre.Outcome) bool {
+    fn finish(self: *ControlsFeature, outcome: control_centre.Outcome) bool {
         if (outcome.action) |action| self.queue(action);
         if (outcome.request) |request| switch (request) {
             .open_power_menu => self.power_menu_wanted = true,
@@ -242,14 +222,14 @@ pub const ControlsSource = struct {
 
     // A full queue drops the newest request: a person cannot click faster
     // than the loop turns, so this is a guard, not a case.
-    fn queue(self: *ControlsSource, action: control_centre.Action) void {
+    fn queue(self: *ControlsFeature, action: control_centre.Action) void {
         if (self.pending_len == pending_capacity) return;
         self.pending[self.pending_len] = action;
         self.pending_len += 1;
     }
 
     // Starts or stops the uptime refresh to match the panel.
-    fn followUptime(self: *ControlsSource) void {
+    fn followUptime(self: *ControlsFeature) void {
         if (!self.centre.showsUptime()) {
             self.uptime_due_ms = null;
             return;
@@ -257,7 +237,7 @@ pub const ControlsSource = struct {
         if (self.uptime_due_ms == null) _ = self.refreshUptime();
     }
 
-    fn refreshUptime(self: *ControlsSource) bool {
+    fn refreshUptime(self: *ControlsFeature) bool {
         const seconds = system_info.readUptimeSeconds(self.io);
         const changed = self.centre.setUptime(seconds);
         // Without an uptime there is nothing to refresh: check again in a minute.
@@ -268,7 +248,7 @@ pub const ControlsSource = struct {
 
     // Splits the settings command by the desktop-file quoting rules and runs
     // it detached in the home folder.
-    fn runSettings(self: *ControlsSource) void {
+    fn runSettings(self: *ControlsFeature) void {
         const command_line = self.centre.settings.settings_command.slice();
         if (command_line.len == 0) return;
         std.log.info("controls: settings", .{});
@@ -287,37 +267,33 @@ pub const ControlsSource = struct {
 const testing = std.testing;
 
 test "the commands answer with their state" {
-    var source = ControlsSource.init(testing.io, testing.allocator, null);
+    var source = ControlsFeature.init(testing.io, testing.allocator, null);
     defer source.close();
-    try testing.expectEqualStrings(disabled_reply, source.reply("show"));
-    try testing.expectEqualStrings(usage_reply, source.reply("bogus"));
-    try testing.expectEqualStrings(usage_reply, source.reply(null));
-    var slots: [ControlsSource.slot_count]posix.pollfd = undefined;
-    try testing.expectEqual(poll_slot.wait_forever, source.setPollFds(&slots));
+    try testing.expectEqual(control_centre.CommandResult.disabled, source.command(.show));
+    try testing.expectEqual(poll_slot.wait_forever, source.uptimeTimeout());
 }
 
 test "an open panel refreshes its uptime and shares its demand once" {
-    var source = ControlsSource.init(testing.io, testing.allocator, null);
+    var source = ControlsFeature.init(testing.io, testing.allocator, null);
     defer source.close();
     var config = schema.Config{};
     config.controls.enabled = true;
     config.controls.sections = schema.SectionList.of(&.{ .header, .levels });
     source.sync(&config);
     try testing.expect(source.takeDemandChange() == null);
-    try testing.expectEqualStrings(ok_reply, source.reply("show"));
-    var slots: [ControlsSource.slot_count]posix.pollfd = undefined;
-    try testing.expect(source.setPollFds(&slots) >= 0);
+    try testing.expectEqual(control_centre.CommandResult.done, source.command(.show));
+    try testing.expect(source.uptimeTimeout() >= 0);
     try testing.expect(source.centre.header.uptime.len > 0);
     const demand = source.takeDemandChange().?;
     try testing.expect(demand.audio and !demand.needsSystemBus());
     try testing.expect(source.takeDemandChange() == null);
-    try testing.expectEqualStrings(ok_reply, source.reply("hide"));
+    try testing.expectEqual(control_centre.CommandResult.done, source.command(.hide));
     try testing.expectEqual(Demand{}, source.takeDemandChange().?);
-    try testing.expectEqual(poll_slot.wait_forever, source.setPollFds(&slots));
+    try testing.expectEqual(poll_slot.wait_forever, source.uptimeTimeout());
 }
 
 test "without a connection the idle inhibit stays off and unavailable" {
-    var source = ControlsSource.init(testing.io, testing.allocator, null);
+    var source = ControlsFeature.init(testing.io, testing.allocator, null);
     defer source.close();
     try testing.expect(!source.idleInhibitAvailable());
     source.setIdleInhibit(true);
@@ -326,7 +302,7 @@ test "without a connection the idle inhibit stays off and unavailable" {
 }
 
 test "requests from controls come out oldest first" {
-    var source = ControlsSource.init(testing.io, testing.allocator, null);
+    var source = ControlsFeature.init(testing.io, testing.allocator, null);
     source.queue(.toggle_mute);
     source.queue(.{ .set_volume = 30 });
     try testing.expectEqual(@as(?control_centre.Action, .toggle_mute), source.nextAction());

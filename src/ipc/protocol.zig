@@ -12,6 +12,11 @@ pub const max_reply_length = unknown_prefix.len + max_line_length + 1;
 /// Longest message `errorReply` keeps; longer ones are cut.
 pub const max_error_message_length = 512;
 
+/// The reply line to a command that did what it was asked.
+pub const ok_line = "ok\n";
+/// The reply line to a command for a feature that is turned off.
+pub const disabled_line = "disabled\n";
+
 const ok_reply = "ok";
 const error_prefix = "err ";
 const unknown_prefix = error_prefix ++ "unknown command: ";

@@ -30,8 +30,8 @@ Notes: New `src/loop/commands.zig` (`answer`, `usageLine`, `parseVerb`, `ok_repl
 
 ## Stage 2: Command-only features leave the poll table
 Model: sonnet
-Status: pending
+Status: done
 Do: Remove `slot_count = 0`, no-op `setPollFds`/`process` and the reply constants from the six command-only sources (rename or merge files where a "source" no longer polls anything). Replace the 8 per-source reply tests with one table-driven test over every command: bad verb → usage, feature off → disabled, good verb → ok. Update `docs/architecture.md` (sections 3 and 11) and context.md ("Next: task 40").
 Context: See Shared context and stage 1 Notes.
 Check: as stage 1; `grep -rn "slot_count = 0\|usage_reply\|disabled_reply" src` prints nothing; `scripts/check-docs.sh` PASS.
-Notes:
+Notes: launcher, power, controls, overview, settings, prompt renamed `*_source.zig` to `*_feature.zig` (no `slot_count`, `setPollFds`, `process` or reply code; `Sources` skips members without `slot_count`; controls keeps `uptimeTimeout`/`refreshUptimeWhenDue`). Reply lines now `protocol.ok_line`/`disabled_line`; `usage_reply`/`disabled_reply` names gone everywhere. One table test in `commands.zig` replaces the per-source reply tests (clipboard, screenshot, lock keep tests of their own words). Docs and context.md updated; `SettingsSource.isWindowVerb` and old `reply` wrappers deleted.

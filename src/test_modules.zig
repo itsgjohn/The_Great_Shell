@@ -37,7 +37,7 @@ test {
     _ = @import("settings/settings_painter.zig");
     _ = @import("settings/settings_row_painter.zig");
     _ = @import("settings/settings_panel.zig");
-    _ = @import("loop/settings_source.zig");
+    _ = @import("loop/settings_feature.zig");
     _ = @import("config/apply/appearance.zig");
     _ = @import("config/apply/bar.zig");
     _ = @import("config/apply/overlays.zig");
@@ -112,7 +112,7 @@ test {
     _ = @import("controls/sections/media_section.zig");
     _ = @import("controls/sections/notifications_section.zig");
     _ = @import("controls/controls_panel.zig");
-    _ = @import("loop/controls_source.zig");
+    _ = @import("loop/controls_feature.zig");
     _ = @import("bar/modules/controls.zig");
     _ = @import("launcher/desktop_entry.zig");
     _ = @import("clipboard/mime.zig");
@@ -145,15 +145,15 @@ test {
     _ = @import("overlays/overlay_input.zig");
     _ = @import("overlays/pointer_gesture.zig");
     _ = @import("loop/overlay_routes.zig");
-    _ = @import("loop/launcher_source.zig");
-    _ = @import("loop/power_source.zig");
+    _ = @import("loop/launcher_feature.zig");
+    _ = @import("loop/power_feature.zig");
     _ = @import("power/power_state.zig");
     _ = @import("power/power_layout.zig");
     _ = @import("power/power_painter.zig");
     _ = @import("power/power_panel.zig");
     _ = @import("power/power_menu.zig");
     _ = @import("power/power_actions.zig");
-    _ = @import("loop/overview_source.zig");
+    _ = @import("loop/overview_feature.zig");
     _ = @import("overview/overview_contents.zig");
     _ = @import("overview/overview_layout.zig");
     _ = @import("overview/overview_painter.zig");
@@ -161,7 +161,7 @@ test {
     _ = @import("overview/overview_model.zig");
     _ = @import("overview/overview_icons.zig");
     _ = @import("loop/lock_source.zig");
-    _ = @import("loop/prompt_source.zig");
+    _ = @import("loop/prompt_feature.zig");
     _ = @import("prompt/prompt_state.zig");
     _ = @import("prompt/prompt_layout.zig");
     _ = @import("prompt/prompt_painter.zig");
