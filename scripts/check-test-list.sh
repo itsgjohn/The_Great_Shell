@@ -25,7 +25,16 @@ src/keyring/secret_exchange.zig'
 listed=$(sed -n 's/.*@import("\([^"]*\.zig\)").*/src\/\1/p' "$test_list")
 missing=0
 
-for file in $(find src -name '*.zig' | sort); do
+# Listed on its own line, not inside the `for`, so that `set -e` stops the
+# script when find fails: in a `for` list a failed command is ignored, the list
+# is empty and the check would pass without checking anything.
+zig_files=$(find src -name '*.zig')
+if [ -z "$zig_files" ]; then
+    echo "check-test-list: FAIL, found no .zig files under src/"
+    exit 1
+fi
+
+for file in $(printf '%s\n' "$zig_files" | sort); do
     grep -Eq '^test( "|[ ]*\{)' "$file" || continue
     printf '%s\n' "$excluded_files" | grep -Fxq "$file" && continue
     printf '%s\n' "$listed" | grep -Fxq "$file" && continue

@@ -18,10 +18,13 @@ RUN xbps-install -Syu xbps \
         pipewire-devel pam-devel \
         curl ca-certificates coreutils tar xz
 
-# What the unit tests need. Text and drawing tests render real glyphs, so the
-# image needs at least one font (a bare Void image has none). The D-Bus tests
-# start a private dbus-daemon and are skipped without it.
-RUN xbps-install -y dejavu-fonts-ttf dbus
+# What the unit tests need, none of which a bare Void image has:
+# - a font, because the text and drawing tests render real glyphs;
+# - dbus-daemon, for the D-Bus tests' private bus;
+# - pam, the PAM modules (pam_permit.so, pam_deny.so) that the lock screen's
+#   test service loads; pam-devel brings only the library;
+# - findutils, for scripts/check-test-list.sh, which `zig build test` runs.
+RUN xbps-install -y dejavu-fonts-ttf dbus pam findutils
 
 # The pinned Zig, installed by the repo's own script so the version and
 # checksum are written in one place.
