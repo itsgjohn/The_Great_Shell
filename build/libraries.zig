@@ -13,25 +13,25 @@ const session_lock_xml = "/usr/share/wayland-protocols/staging/ext-session-lock/
 /// Comes from Fedora's `wayland-protocols-devel`; the clipboard history uses it.
 const ext_data_control_xml = "/usr/share/wayland-protocols/staging/ext-data-control/ext-data-control-v1.xml";
 
-/// Comes from Fedora's `wlr-protocols-devel`; the clipboard's fallback for
+/// Kept in protocols/ (no Void package ships it); the clipboard's fallback for
 /// compositors without the ext protocol.
-const wlr_data_control_xml = "/usr/share/wlr-protocols/unstable/wlr-data-control-unstable-v1.xml";
+const wlr_data_control_xml = "protocols/wlr-data-control-unstable-v1.xml";
 
 /// Comes from Fedora's `wayland-protocols-devel`; the control centre's idle
 /// inhibit toggle uses it.
 const idle_inhibit_xml = "/usr/share/wayland-protocols/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml";
 
-/// Comes from Fedora's `wlr-protocols-devel`; the dock lists windows with it.
-const foreign_toplevel_xml = "/usr/share/wlr-protocols/unstable/wlr-foreign-toplevel-management-unstable-v1.xml";
+/// Kept in protocols/ (no Void package ships it); the dock lists windows with it.
+const foreign_toplevel_xml = "protocols/wlr-foreign-toplevel-management-unstable-v1.xml";
 
 /// Come from Fedora's `wayland-protocols-devel`; the screenshot tool copies
 /// outputs with them.
 const image_capture_source_xml = "/usr/share/wayland-protocols/staging/ext-image-capture-source/ext-image-capture-source-v1.xml";
 const image_copy_capture_xml = "/usr/share/wayland-protocols/staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml";
 
-/// Comes from Fedora's `wlr-protocols-devel`; the screenshot tool's fallback
+/// Kept in protocols/ (no Void package ships it); the screenshot tool's fallback
 /// for compositors without the ext capture protocols.
-const screencopy_xml = "/usr/share/wlr-protocols/unstable/wlr-screencopy-unstable-v1.xml";
+const screencopy_xml = "protocols/wlr-screencopy-unstable-v1.xml";
 
 /// Comes from Fedora's `wayland-protocols-devel`; only linked, see `addWayland`.
 const foreign_toplevel_list_xml = "/usr/share/wayland-protocols/staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml";
@@ -70,10 +70,10 @@ pub fn addWayland(
     const ext_data_control_header = addWaylandProtocol(b, module, .{ .cwd_relative = ext_data_control_xml }, "ext-data-control-v1");
     headers.addIncludePath(ext_data_control_header.dirname());
 
-    const wlr_data_control_header = addWaylandProtocol(b, module, .{ .cwd_relative = wlr_data_control_xml }, "wlr-data-control-unstable-v1");
+    const wlr_data_control_header = addWaylandProtocol(b, module, b.path(wlr_data_control_xml), "wlr-data-control-unstable-v1");
     headers.addIncludePath(wlr_data_control_header.dirname());
 
-    const foreign_toplevel_header = addWaylandProtocol(b, module, .{ .cwd_relative = foreign_toplevel_xml }, "wlr-foreign-toplevel-management-unstable-v1");
+    const foreign_toplevel_header = addWaylandProtocol(b, module, b.path(foreign_toplevel_xml), "wlr-foreign-toplevel-management-unstable-v1");
     headers.addIncludePath(foreign_toplevel_header.dirname());
 
     const idle_inhibit_header = addWaylandProtocol(b, module, .{ .cwd_relative = idle_inhibit_xml }, "idle-inhibit-unstable-v1");
@@ -85,7 +85,7 @@ pub fn addWayland(
     const copy_capture_header = addWaylandProtocol(b, module, .{ .cwd_relative = image_copy_capture_xml }, "ext-image-copy-capture-v1");
     headers.addIncludePath(copy_capture_header.dirname());
 
-    const screencopy_header = addWaylandProtocol(b, module, .{ .cwd_relative = screencopy_xml }, "wlr-screencopy-unstable-v1");
+    const screencopy_header = addWaylandProtocol(b, module, b.path(screencopy_xml), "wlr-screencopy-unstable-v1");
     headers.addIncludePath(screencopy_header.dirname());
 
     // A capture source can also be made from a toplevel handle, so the

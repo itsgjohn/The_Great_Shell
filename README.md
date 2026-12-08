@@ -20,7 +20,7 @@ memory, sockets, timers or threads.
 
 Needs Zig 0.17.1 (`scripts/install-zig.sh` downloads the pinned official
 build) and these system libraries with their headers: libwayland-client and
-`wayland-scanner`, the wayland-protocols and wlr-protocols XML files,
+`wayland-scanner`, the wayland-protocols XML files,
 xkbcommon, fontconfig, FreeType, HarfBuzz, sd-bus (from libsystemd or
 libelogind), libpng, libjpeg, libwebp, libpipewire and PAM, plus `pkg-config`.
 
@@ -32,10 +32,9 @@ xbps-install -S pkg-config wayland-devel wayland-protocols libxkbcommon-devel \
   libpng-devel libjpeg-turbo-devel libwebp-devel pipewire-devel pam-devel
 ```
 
-Void package names may differ, check `xbps-query -Rs <name>`. The
-wlr-protocols XML files (for data-control, foreign-toplevel and screencopy)
-may need their own package; check with xbps-query. The build expects the
-protocol XML under `/usr/share/wayland-protocols` and `/usr/share/wlr-protocols`.
+The build expects the wayland-protocols XML under
+`/usr/share/wayland-protocols`. The wlr protocol XML files are in
+[protocols/](protocols/), because Void has no package for them.
 
 Then:
 

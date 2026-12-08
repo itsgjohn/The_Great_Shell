@@ -12,7 +12,7 @@ FROM ${BASE_IMAGE}
 RUN xbps-install -Syu xbps \
     && xbps-install -Syu \
     && xbps-install -y \
-        pkg-config wayland-devel wayland-protocols wlr-protocols \
+        pkg-config wayland-devel wayland-protocols \
         libxkbcommon-devel fontconfig-devel freetype-devel harfbuzz-devel \
         elogind-devel libpng-devel libjpeg-turbo-devel libwebp-devel \
         pipewire-devel pam-devel \

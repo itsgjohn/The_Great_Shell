@@ -71,8 +71,8 @@ sudo xbps-install -S pkg-config wayland-devel wayland-protocols libxkbcommon-dev
   libpng-devel libjpeg-turbo-devel libwebp-devel pipewire-devel pam-devel
 ```
 
-The build also needs the wlr-protocols XML in `/usr/share/wlr-protocols`
-(check `xbps-query -Rs wlr-protocols`).
+The wlr protocol XML files the build needs are in `protocols/` (Void has no
+package for them); the rest come from `wayland-protocols`.
 
 ### To run the headless checks
 
@@ -298,7 +298,7 @@ Do it on its own branch; it can touch many files.
 | Problem | What to do |
 | --- | --- |
 | `zig build` cannot find a library | Install its `-devel` package; check with `pkg-config --libs <name>`. |
-| Build cannot find a protocol XML | Check the XML is under `/usr/share/wayland-protocols` or `/usr/share/wlr-protocols`. |
+| Build cannot find a protocol XML | Install `wayland-protocols` (its XML goes under `/usr/share/wayland-protocols`). The wlr ones are in `protocols/`. |
 | `daemon already running` | One is running; `ryoku-shell quit` stops it. |
 | A config change has no effect | Watch the daemon's log: a bad value is reported with its line number and the last good config is kept. |
 | The disk fills up | Delete the compiler cache: `rm -rf .zig-cache zig-out`. The next build makes it again. |

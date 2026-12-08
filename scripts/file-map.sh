@@ -55,7 +55,11 @@ describe_other() {
 	docs/maintaining.md) echo "The maintainer's guide: set-up, the daily loop, how to make and test a change, code rules and releases." ;;
 	presets/minimal.conf) echo "Preset: every config key at its default, with comments. The reference for what can be set." ;;
 	presets/ryoku.conf) echo "Preset: the full Ryoku look, every surface on, motion on, colours from the wallpaper." ;;
-	protocols/wlr-layer-shell-unstable-v1.xml) echo "The wlr layer-shell Wayland protocol (bars and panels that sit on screen edges), kept here because not every system ships it." ;;
+	protocols/wlr-data-control-unstable-v1.xml) echo "The wlr data-control Wayland protocol: the clipboard history's fallback when the compositor lacks the ext version." ;;
+	protocols/wlr-foreign-toplevel-management-unstable-v1.xml) echo "The wlr foreign-toplevel Wayland protocol: lets the dock list, focus and close windows." ;;
+	protocols/wlr-layer-shell-unstable-v1.xml) echo "The wlr layer-shell Wayland protocol: bars and panels that sit on screen edges." ;;
+	protocols/wlr-screencopy-unstable-v1.xml) echo "The wlr screencopy Wayland protocol: the screenshot tool's fallback when the compositor lacks the ext capture protocols." ;;
+	protocols/wlr-virtual-pointer-unstable-v1.xml) echo "The wlr virtual-pointer Wayland protocol: the checks' fake mouse (tools/virtual_pointer.zig)." ;;
 	session/mango-ryoku-shell.conf) echo "The Mango keybinds and exec_once start line that \`ryoku-shell install-session\` writes into Mango's config folder." ;;
 	session/ryoku-shell.service) echo "Optional systemd user unit, written by \`ryoku-shell install-session --systemd\`." ;;
 	src/wallpaper/testdata/matugen_sample.json) echo "A sample matugen colour file that the wallpaper tests read." ;;
@@ -92,7 +96,7 @@ describe_folder() {
 	build) echo "Helpers that build.zig calls: system libraries, Wayland protocol code generation and the test tools." ;;
 	docs) echo "Documentation for people working on the shell." ;;
 	presets) echo "Ready-made config files that \`ryoku-shell preset apply\` copies to ~/.config/ryoku/shell.conf." ;;
-	protocols) echo "Wayland protocol XML files the build turns into C code." ;;
+	protocols) echo "Wayland protocol XML files the build turns into C code. The wlr ones live here because Void ships no package for them; the rest come from the system's wayland-protocols." ;;
 	scripts) echo "POSIX shell scripts: the headless test rig, one check per feature, the Zig installer and this file map." ;;
 	scripts/*) echo "Cases of a bigger check, sourced by the matching scripts/check-*.sh." ;;
 	session) echo "Files that start the shell with the desktop session (Mango, runit, systemd)." ;;

@@ -5,8 +5,8 @@ const std = @import("std");
 const libraries = @import("libraries.zig");
 const addWaylandProtocol = @import("wayland_protocol.zig").addWaylandProtocol;
 
-/// Comes from Fedora's `wlr-protocols-devel`.
-const virtual_pointer_xml = "/usr/share/wlr-protocols/unstable/wlr-virtual-pointer-unstable-v1.xml";
+/// Kept in protocols/ (no Void package ships it).
+const virtual_pointer_xml = "protocols/wlr-virtual-pointer-unstable-v1.xml";
 
 /// How many tool modules carry unit tests.
 const tool_module_count = 12;
@@ -189,7 +189,7 @@ fn addVirtualPointerStep(
         .target = target,
         .optimize = optimize,
     });
-    const header = addWaylandProtocol(b, module, .{ .cwd_relative = virtual_pointer_xml }, "wlr-virtual-pointer-unstable-v1");
+    const header = addWaylandProtocol(b, module, b.path(virtual_pointer_xml), "wlr-virtual-pointer-unstable-v1");
     headers.addIncludePath(header.dirname());
     module.addImport("virtual_pointer_c", headers.createModule());
 

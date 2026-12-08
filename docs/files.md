@@ -47,9 +47,13 @@ Ready-made config files that `ryoku-shell preset apply` copies to ~/.config/ryok
 
 ## protocols/
 
-Wayland protocol XML files the build turns into C code.
+Wayland protocol XML files the build turns into C code. The wlr ones live here because Void ships no package for them; the rest come from the system's wayland-protocols.
 
-- `protocols/wlr-layer-shell-unstable-v1.xml`: The wlr layer-shell Wayland protocol (bars and panels that sit on screen edges), kept here because not every system ships it.
+- `protocols/wlr-data-control-unstable-v1.xml`: The wlr data-control Wayland protocol: the clipboard history's fallback when the compositor lacks the ext version.
+- `protocols/wlr-foreign-toplevel-management-unstable-v1.xml`: The wlr foreign-toplevel Wayland protocol: lets the dock list, focus and close windows.
+- `protocols/wlr-layer-shell-unstable-v1.xml`: The wlr layer-shell Wayland protocol: bars and panels that sit on screen edges.
+- `protocols/wlr-screencopy-unstable-v1.xml`: The wlr screencopy Wayland protocol: the screenshot tool's fallback when the compositor lacks the ext capture protocols.
+- `protocols/wlr-virtual-pointer-unstable-v1.xml`: The wlr virtual-pointer Wayland protocol: the checks' fake mouse (tools/virtual_pointer.zig).
 
 ## scripts/animation/
 
