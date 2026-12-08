@@ -106,6 +106,29 @@ zig build -Doptimize=ReleaseSafe --prefix ~/.local
 If the build says it cannot find a library, `pkg-config --libs <name>` tells
 you whether that library's `-devel` package is installed.
 
+### Building in a container (nothing extra on the host)
+
+To keep Zig and the `-devel` packages off your machine, build inside a Void
+Linux container. The host needs only `podman` (or `docker`):
+
+```sh
+sh scripts/container-build.sh
+install -Dm755 dist/bin/ryoku-shell ~/.local/bin/ryoku-shell
+```
+
+The script builds a Void image from `container/Containerfile` (slow the first
+time, then cached), runs `zig build test` in it, and writes the ReleaseSafe
+binary to `dist/bin/`. It picks the glibc or musl Void image to match the
+host, because a binary only runs on the C library it was built against. The
+container must be the same distribution as the host for the same reason: a
+binary built on Fedora would ask for Fedora's library versions.
+
+The binary still loads the normal run-time libraries on the host (Wayland,
+fontconfig, FreeType, HarfBuzz, xkbcommon, libelogind, libpng, libjpeg,
+libwebp, PipeWire, PAM). A Void desktop has most of them already;
+`ldd ~/.local/bin/ryoku-shell | grep "not found"` lists any that are missing.
+Install those packages without `-devel`.
+
 ## 4. Running while you work on it
 
 The shell is one program. `ryoku-shell daemon` is the shell itself, and every

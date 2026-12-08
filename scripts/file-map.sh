@@ -43,7 +43,8 @@ header_summary() {
 # Prints the description of a file that has no header comment, or nothing.
 describe_other() {
 	case "$1" in
-	.gitignore) echo "Folders git must not track: the Zig toolchain and cache, build output and the scratch folders the checks use." ;;
+	.gitignore) echo "Folders git must not track: the Zig toolchain and cache, build output (zig-out/, dist/) and the scratch folders the checks use." ;;
+	container/Containerfile) echo "The Void Linux build container: the -devel packages and the pinned Zig. Used by scripts/container-build.sh." ;;
 	LICENSE) echo "The GNU General Public License, version 3. Every source file is under it (GPL-3.0-or-later)." ;;
 	README.md) echo "The front page: what the shell is, how to build, run, configure and test it." ;;
 	build.zig.zon) echo "The Zig package description: name, version, minimum Zig version and the files that make up the package. There are no outside Zig dependencies." ;;
@@ -87,6 +88,7 @@ describe_file() {
 describe_folder() {
 	case "$1" in
 	.) echo "The repo root: build files, licence and the front page." ;;
+	container) echo "Building the shell inside a container, so the host needs no compiler or -devel packages." ;;
 	build) echo "Helpers that build.zig calls: system libraries, Wayland protocol code generation and the test tools." ;;
 	docs) echo "Documentation for people working on the shell." ;;
 	presets) echo "Ready-made config files that \`ryoku-shell preset apply\` copies to ~/.config/ryoku/shell.conf." ;;

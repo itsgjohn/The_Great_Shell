@@ -8,7 +8,7 @@ not edit it by hand: fix the header, then run the script. See
 
 The repo root: build files, licence and the front page.
 
-- `.gitignore`: Folders git must not track: the Zig toolchain and cache, build output and the scratch folders the checks use.
+- `.gitignore`: Folders git must not track: the Zig toolchain and cache, build output (zig-out/, dist/) and the scratch folders the checks use.
 - `LICENSE`: The GNU General Public License, version 3. Every source file is under it (GPL-3.0-or-later).
 - `README.md`: The front page: what the shell is, how to build, run, configure and test it.
 - `build.zig`: Build script: the `ryoku-shell` executable, the `run` and `test` steps. The library links live in `build/libraries.zig`, the test tools (`fake-mango`, `virtual-pointer`, `key-probe`, the fake D-Bus services) in `build/tools.zig`.
@@ -21,6 +21,12 @@ Helpers that build.zig calls: system libraries, Wayland protocol code generation
 - `build/libraries.zig`: Build helpers: link each system library and expose its C declarations to a module.
 - `build/tools.zig`: Build helpers: the test tools (`zig build fake-mango`, `virtual-pointer`, `key-probe`, ...).
 - `build/wayland_protocol.zig`: Build helper: generates the client code for one Wayland protocol XML.
+
+## container/
+
+Building the shell inside a container, so the host needs no compiler or -devel packages.
+
+- `container/Containerfile`: The Void Linux build container: the -devel packages and the pinned Zig. Used by scripts/container-build.sh.
 
 ## docs/
 
@@ -84,6 +90,7 @@ POSIX shell scripts: the headless test rig, one check per feature, the Zig insta
 - `scripts/check-theme.sh`: Headless check of the generated palette file (`[theme] source = matugen`): colours taken from the file, live repaint, explicit roles win, bad or missing files keep the colours, and `static` reads nothing.
 - `scripts/check-tray.sh`: Headless check of the system tray: no D-Bus by default, an item's icon drawn in the bar, a click reaching the item, the icon vanishing when the item dies, and a missing session bus giving one warning with the bar still drawn.
 - `scripts/check-wallpaper.sh`: Headless check of the wallpaper: PNG, JPEG and WebP draw; each fill mode places the picture right; `wallpaper set` changes it live, is remembered across a restart and can target one output; a bad file keeps the old picture; a new picture crossfades when animation is on; with `retheme` the colours file is written and the bar repaints; a disabled wallpaper draws nothing. The test pictures are made at check time by `zig build make-test-image` (no downloads, nothing stored).
+- `scripts/container-build.sh`: Builds ryoku-shell inside a Void Linux container and puts the binary in dist/bin/, so the host needs only podman (or docker) and the run-time libraries, not Zig or any -devel package. Runs the unit tests first.
 
 ## scripts/controls/
 

@@ -14,7 +14,7 @@ cd "$repo_root"
 
 # Paths under these folders are made by the build or the rig, so a fresh clone
 # does not have them yet. They are not checked.
-generated_pattern='^(zig-out/|\.zig-cache/|\.toolchain/|\.scratch/|\.rt/)'
+generated_pattern='^(zig-out/|dist/|\.zig-cache/|\.toolchain/|\.scratch/|\.rt/)'
 # Files that the user's machine gets, not files in this repo (the shell's own
 # config and the Mango session file it writes). Docs may name them.
 external_names='shell.conf ryoku-shell.conf'

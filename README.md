@@ -44,6 +44,11 @@ zig build                          # binary in zig-out/bin/ryoku-shell
 zig build -Doptimize=ReleaseSafe   # the build the lightness numbers use
 ```
 
+To build without installing any of this on your machine, use a Void
+container (needs only podman or docker): `sh scripts/container-build.sh`
+writes the binary to `dist/bin/ryoku-shell`. See
+[docs/maintaining.md](docs/maintaining.md), section 3.
+
 sd-bus can come from systemd or elogind: `-Dsd_bus=systemd|elogind|auto`. The
 default `auto` uses `libsystemd` when `pkg-config` finds it, else `libelogind`
 (Void's `elogind-devel`). The elogind build has not yet been tried on a real

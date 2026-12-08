@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build environment for ryoku-shell on Void Linux, so the host needs no
+# compiler or -devel packages. Used by scripts/container-build.sh, which picks
+# the glibc or musl image to match the host and passes scripts/ as the build
+# context (only install-zig.sh is copied in).
+
+ARG BASE_IMAGE=ghcr.io/void-linux/void-glibc:latest
+FROM ${BASE_IMAGE}
+
+# The libraries and headers the shell links against (the same list as
+# README.md), plus what install-zig.sh needs to download and unpack Zig.
+RUN xbps-install -Syu xbps \
+    && xbps-install -Syu \
+    && xbps-install -y \
+        pkg-config wayland-devel wayland-protocols wlr-protocols \
+        libxkbcommon-devel fontconfig-devel freetype-devel harfbuzz-devel \
+        elogind-devel libpng-devel libjpeg-turbo-devel libwebp-devel \
+        pipewire-devel pam-devel \
+        curl ca-certificates coreutils tar xz
+
+# The pinned Zig, installed by the repo's own script so the version and
+# checksum are written in one place.
+COPY install-zig.sh /opt/zig/scripts/install-zig.sh
+RUN mkdir -p /usr/local/bin && sh /opt/zig/scripts/install-zig.sh
