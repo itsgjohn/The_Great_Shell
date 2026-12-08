@@ -40,8 +40,8 @@ Notes: Every simple toggle/int/float/choice/text/path key now has a catalog targ
 
 ## Stage 3: Docs and context
 Model: haiku
-Status: pending
+Status: done
 Do: Update `docs/architecture.md` sections 4 and 11 ("how to add a config key") and context.md (Current state bullet; roadmap "Tasks 37-42 done"). Run `zig fmt`, `shellcheck -x scripts/*.sh scripts/*/*.sh`, `zig build test`.
 Context: See Shared context. Touch only those docs and this plan's Status/Notes.
 Check: all exit 0; `scripts/check-docs.sh` PASS.
-Notes:
+Notes: Section 4 says simple keys are set by `apply/from_catalog.zig` through catalog targets (`src/settings/targets/`); section 11 "A config key" rewritten to the catalog steps (the round-trip test covers the per-key checks). context.md: new Current state bullet for task 42; "Roadmap tasks 1-42 are done" replaces "1-41, Next: task 42". Files: docs/architecture.md, context.md. build, test, zig fmt, shellcheck and check-docs (322 refs) all exit 0.

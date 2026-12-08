@@ -347,8 +347,9 @@ Rules, chosen so a typo never breaks the desktop:
  ini_reader.zig      walks lines, yields (section, key, value) entries
       |
       v
- apply.zig           finds the section, calls apply/<group>.zig for the key
-      |               value_parser.zig turns text into ints, bools, enums, colours
+ apply.zig           finds the section; a simple key is set from its catalog
+      |               target (apply/from_catalog.zig), a special key by
+      |               apply/<group>.zig; value_parser.zig turns text into values
       v
  schema.Config       one plain struct, one field per section (schema/*.zig)
       |
@@ -368,7 +369,12 @@ Rules, chosen so a typo never breaks the desktop:
   light" checks that the opt-in features are off.
 - [src/config/apply.zig](../src/config/apply.zig) and
   [src/config/apply/](../src/config/apply/): set one field per key, with range
-  checks. Nothing is logged here; the caller decides.
+  checks. Simple keys (toggles, ints, floats, choices, text, paths) have no
+  code here: [apply/from_catalog.zig](../src/config/apply/from_catalog.zig)
+  reads their kind and range from the catalog and sets the field through the
+  key's target. Only special keys keep a hand-written function (bar, dock and
+  controls lists, theme roles, colours, the screenshot folder). Nothing is
+  logged here; the caller decides.
 - [src/config/ini_reader.zig](../src/config/ini_reader.zig) allocates nothing:
   every entry points into the file text.
 - [src/config/config_store.zig](../src/config/config_store.zig) loads and
@@ -389,10 +395,15 @@ The settings window and `ryoku-shell settings set|reset` change the same file.
 Writing is careful, because it edits a file the user also edits by hand:
 
 - [src/settings/catalog.zig](../src/settings/catalog.zig) is the one
-  description of every section and key: label, help line, kind of control.
-  Defaults are read from `schema`, never copied. `catalog_test.zig` fails if a
-  schema field has no catalog entry, or an entry does not load back to the
-  same value. So a new key cannot be forgotten in the settings UI.
+  description of every section and key: name, label, help line, kind (with
+  its range or choices), and the target that reaches the field. Defaults are
+  read from `schema`, never copied. A target is a tiny accessor in
+  [src/settings/targets/](../src/settings/targets/), named by
+  [catalog_targets.zig](../src/settings/catalog_targets.zig). The loader and
+  the settings UI both read this one table.
+  [catalog_test.zig](../src/settings/catalog_test.zig) fails if a schema field
+  has no catalog entry, if a simple key has no target, or if an entry does not
+  load back to the same value. So a new key cannot be forgotten.
 - [src/config/config_edit.zig](../src/config/config_edit.zig) is a pure text
   edit: set one key (replacing its last occurrence) or remove it, keeping every
   other line and comment as it was.
@@ -956,18 +967,34 @@ Say the new module is `weather`.
 
 ### A config key
 
+Say the new key is `[weather] units`, a choice of `metric` or `imperial`.
+
 1. Add the field with its default to the section struct under
    [src/config/schema/](../src/config/schema/). The default must be the light
-   choice.
-2. Parse it in the matching `apply/` file with a range or a choice
-   ([src/config/value_parser.zig](../src/config/value_parser.zig) has the
-   parsers), and add a test, including a rejected value.
-3. Add a catalog entry in [src/settings/catalog.zig](../src/settings/catalog.zig).
-   `zig build test` fails until you do.
-4. Add the key at its default, with a comment, to
+   choice. For a choice, add its enum type there too.
+2. Add the accessor in the matching file under
+   [src/settings/targets/](../src/settings/targets/), e.g.
+   `pub fn weatherUnits(config: *Config) *Units`, or for a choice enum
+   `choiceSetter(Units, weatherUnits)` as the target.
+3. Add the catalog entry in [src/settings/catalog.zig](../src/settings/catalog.zig)
+   with its name, label, help line and kind, and `.at(...)` pointing at the
+   accessor. A simple key is then parsed and range-checked by
+   [apply/from_catalog.zig](../src/config/apply/from_catalog.zig); there is no
+   `eql(key, ...)` branch to write.
+4. Only for a special key (a list with warnings, a theme role, a colour or a
+   path with its own rules) write a hand-written function in the matching
+   `apply/` file, and a `Section` case in [src/config/apply.zig](../src/config/apply.zig).
+   Its test must include a rejected value.
+5. Add the key at its default, with a comment, to
    [presets/minimal.conf](../presets/minimal.conf), and to
    [presets/ryoku.conf](../presets/ryoku.conf) if the full look uses it.
-5. Read it where it is used, from the `Config` handed to `sync` or `rebuild`.
+6. Run `zig build test`. The catalog tests fail until steps 2 and 3 are right:
+   a missing entry or target, a target of the wrong kind, a range that does
+   not match what the loader accepts, or a default that does not load back.
+   The round-trip test in [catalog_test.zig](../src/settings/catalog_test.zig)
+   checks the default, both ends, one step beyond each end and bad text for
+   every target, so there is no per-key test to write.
+7. Read it where it is used, from the `Config` handed to `sync` or `rebuild`.
    Do not cache it anywhere that a reload would not refresh.
 
 ## 12. Where things are

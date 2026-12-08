@@ -435,7 +435,12 @@ Ryoku shell.
   state, `take`, `width` and `draw`; sources call `BarSet.update(change)` with
   a `Change` case from `src/bar/bar_modules.zig`; the `showX` forwarders and
   the `Item` mirror are gone.
-- Roadmap tasks 1-41 are done. Next: task 42.
+- Config keys (task 42): simple keys are described once, in
+  `src/settings/catalog.zig` (name, kind and range, plus a `.at(...)` target
+  that names an accessor in `src/settings/targets/`). `apply/from_catalog.zig`
+  sets them; only special keys keep hand-written apply code. Round-trip test in
+  `catalog_test.zig`.
+- Roadmap tasks 1-42 are done (tasks 37-42 are the module-deepening refactor).
 
 ## Container
 
