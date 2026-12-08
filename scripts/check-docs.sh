@@ -3,7 +3,8 @@
 # Checks that README.md and docs/*.md still match the repo. It fails on:
 # a backticked path or a relative link that does not exist, a `zig build <step>`
 # that is not a build step, and a `ryoku-shell <command>` that the CLI does not
-# know (the binary lists its words with `ryoku-shell commands`). Docs go stale without any error, so this turns stale text into a failure.
+# know (the binary lists its words with `ryoku-shell commands`), and a
+# docs/files.md that scripts/file-map.sh would write differently. Docs go stale without any error, so this turns stale text into a failure.
 # Usage: scripts/check-docs.sh   (needs zig on PATH and a built zig-out/bin/ryoku-shell)
 set -eu
 
@@ -13,7 +14,7 @@ cd "$repo_root"
 
 # Paths under these folders are made by the build or the rig, so a fresh clone
 # does not have them yet. They are not checked.
-generated_pattern='^(zig-out/|\.scratch/|\.rt/)'
+generated_pattern='^(zig-out/|\.zig-cache/|\.toolchain/|\.scratch/|\.rt/)'
 # Files that the user's machine gets, not files in this repo (the shell's own
 # config and the Mango session file it writes). Docs may name them.
 external_names='shell.conf ryoku-shell.conf'
@@ -163,8 +164,21 @@ check_doc() {
 
 load_known_names
 for doc in README.md docs/*.md; do
+	# The file map quotes the source files' header comments, whose paths are
+	# relative to their own folder, so the reference checks do not fit it.
+	# It is checked as a whole below instead.
+	if [ "$doc" = docs/files.md ]; then
+		continue
+	fi
 	check_doc "$doc"
 done
+
+# The file map is written by a script, so it goes stale whenever a file is
+# added, removed or gets a new header comment.
+checked=$((checked + 1))
+if ! sh "$script_dir/file-map.sh" --check >/dev/null; then
+	report_miss docs/files.md "out of date or missing a description; run scripts/file-map.sh"
+fi
 
 if [ "$misses" -eq 0 ]; then
 	echo "PASS: $checked doc references checked (paths, links, commands, build steps)"

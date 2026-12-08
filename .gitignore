@@ -3,5 +3,3 @@
 zig-out/
 .rt/
 .scratch/
-reference/
-.claude/settings.local.json

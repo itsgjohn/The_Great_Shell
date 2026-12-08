@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Install the pinned official Zig toolchain inside /work and put `zig` on PATH.
+# Install the pinned official Zig toolchain inside the repo (.toolchain/) and
+# put `zig` on PATH.
 set -eu
 
 zig_version=0.17.1
@@ -49,7 +50,7 @@ trap remove_download_dir EXIT
 # Turn signals into a normal exit so the EXIT trap still cleans up.
 trap 'exit 1' HUP INT TERM
 
-# After a container rebuild /work survives but the link does not, so only
+# After a container rebuild the repo survives but the link does not, so only
 # download when the toolchain itself is missing.
 if [ ! -x "$install_dir/zig" ]; then
 	download_and_unpack

@@ -10,8 +10,11 @@ about 8 MiB and one thread. One file, `~/.config/ryoku/shell.conf`, turns
 features on, up to the full Ryoku look. A feature the file leaves out costs no
 memory, sockets, timers or threads.
 
+- Looking after it (set-up, building, testing, making changes): [docs/maintaining.md](docs/maintaining.md)
+- Every file and what it does: [docs/files.md](docs/files.md)
 - How it is built, and where to find things: [docs/architecture.md](docs/architecture.md)
 - How light it is, and how that was measured: [docs/lightness.md](docs/lightness.md)
+- The words the code uses: [docs/glossary.md](docs/glossary.md)
 
 ## Build
 

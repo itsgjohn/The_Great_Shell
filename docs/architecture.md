@@ -656,7 +656,7 @@ bar set, owns all of them: one field each, and it alone creates and destroys
 their surfaces, opens their icon font, redraws them, runs the one key-repeat
 timer and hit-tests the pointer. A source hands it a view with
 `bars.showOverlay`; the source never touches a Wayland handle. A keyboard
-overlay is one that takes the keyboard while open ([GLOSSARY.md](../GLOSSARY.md)
+overlay is one that takes the keyboard while open ([glossary.md](glossary.md)
 has the terms). Each feature has its own folder for its model
 (pure state, tested), layout, painter and panel (the surface), and a loop
 source in [src/loop/](../src/loop/) that joins it to the event loop. All are
