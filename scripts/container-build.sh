@@ -4,7 +4,9 @@
 # dist/bin/, so the host needs only podman (or docker) and the run-time
 # libraries, not Zig or any -devel package. Runs the unit tests first.
 # Usage: scripts/container-build.sh   (run on the host, from anywhere)
-# Set RYOKU_BASE_IMAGE to use another base image.
+# Set RYOKU_BASE_IMAGE to use another base image. Set RYOKU_SKIP_TESTS=1 to
+# build without running the tests (only to get past a test that fails because
+# of the container, never to ship a real failure).
 set -eu
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -56,9 +58,10 @@ mkdir -p "$output_dir"
 echo "Testing and building inside the container"
 # The repo is mounted read-only and copied, so the build never writes into
 # the host's checkout; only dist/ is writable.
-# shellcheck disable=SC2046  # user_options is meant to split into words
+# shellcheck disable=SC2046,SC2016  # user_options splits into words; $RYOKU_SKIP_TESTS expands inside the container
 "$engine" run --rm $(user_options "$engine") \
 	--env HOME=/tmp \
+	--env "RYOKU_SKIP_TESTS=${RYOKU_SKIP_TESTS:-0}" \
 	--volume "$repo_root:/src:ro" \
 	--volume "$output_dir:/out" \
 	"$image_name" \
@@ -66,7 +69,11 @@ echo "Testing and building inside the container"
 		cp -R /src /tmp/build
 		cd /tmp/build
 		rm -rf .zig-cache zig-out dist
-		zig build test
+		if [ "$RYOKU_SKIP_TESTS" = 1 ]; then
+			echo "Skipping the unit tests (RYOKU_SKIP_TESTS=1)"
+		else
+			zig build test
+		fi
 		zig build -Doptimize=ReleaseSafe --prefix /out'
 
 echo "Built $output_dir/bin/ryoku-shell"

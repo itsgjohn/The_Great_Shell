@@ -18,6 +18,11 @@ RUN xbps-install -Syu xbps \
         pipewire-devel pam-devel \
         curl ca-certificates coreutils tar xz
 
+# What the unit tests need. Text and drawing tests render real glyphs, so the
+# image needs at least one font (a bare Void image has none). The D-Bus tests
+# start a private dbus-daemon and are skipped without it.
+RUN xbps-install -y dejavu-fonts-ttf dbus
+
 # The pinned Zig, installed by the repo's own script so the version and
 # checksum are written in one place.
 COPY install-zig.sh /opt/zig/scripts/install-zig.sh

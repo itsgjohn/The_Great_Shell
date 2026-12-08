@@ -123,6 +123,12 @@ host, because a binary only runs on the C library it was built against. The
 container must be the same distribution as the host for the same reason: a
 binary built on Fedora would ask for Fedora's library versions.
 
+If the tests fail, the binary is not written. The output names each failed
+test (`error: '...' failed`). The image carries one font (DejaVu) and
+`dbus-daemon` because the text and D-Bus tests need them. If a test fails
+only because of the container, `RYOKU_SKIP_TESTS=1 sh scripts/container-build.sh`
+builds without the tests; fix the cause rather than leaving it that way.
+
 The binary still loads the normal run-time libraries on the host (Wayland,
 fontconfig, FreeType, HarfBuzz, xkbcommon, libelogind, libpng, libjpeg,
 libwebp, PipeWire, PAM). A Void desktop has most of them already;
