@@ -77,4 +77,4 @@ echo "Testing and building inside the container"
 		zig build -Doptimize=ReleaseSafe --prefix /out'
 
 echo "Built $output_dir/bin/ryoku-shell"
-echo "Install it with: install -Dm755 $output_dir/bin/ryoku-shell ~/.local/bin/ryoku-shell"
+echo "Install it with: install -Dm755 '$output_dir/bin/ryoku-shell' ~/.local/bin/ryoku-shell"
