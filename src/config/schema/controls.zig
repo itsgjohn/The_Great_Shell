@@ -9,9 +9,6 @@ const common = @import("common.zig");
 const Path = common.Path;
 
 /// Smallest and largest panel width in pixels.
-pub const min_controls_width = 280;
-pub const max_controls_width = 800;
-
 /// The blocks the panel can show, top to bottom in the configured order.
 pub const ControlsSection = enum { header, toggles, levels, connections, media, notifications };
 

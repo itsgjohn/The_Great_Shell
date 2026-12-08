@@ -12,11 +12,9 @@ const value_parser = @import("value_parser.zig");
 const theme = @import("../theme.zig");
 const appearance = @import("apply/appearance.zig");
 const bar = @import("apply/bar.zig");
-const overlays = @import("apply/overlays.zig");
 const controls = @import("apply/controls.zig");
 const dock = @import("apply/dock.zig");
 const desktop_clock = @import("apply/desktop_clock.zig");
-const wallpaper = @import("apply/wallpaper.zig");
 const screenshot = @import("apply/screenshot.zig");
 const from_catalog = @import("apply/from_catalog.zig");
 const test_kit = @import("apply/test_kit.zig");
@@ -87,32 +85,20 @@ pub fn applyText(text: []const u8, diagnostic: *Diagnostic, warnings: WarningSin
     return config;
 }
 
-/// Sets one field, from the catalog when it describes the key, else by the
-/// section's hand-written code. Returns false when the key does not exist in the section.
+/// Sets one field, from the catalog when it has a target for the key, else by
+/// the section's hand-written code. Returns false when the key does not exist in the section.
 /// `warnings` takes the unknown names of list values that skip them.
 fn applyEntry(config: *Config, section: Section, entry: Entry, diagnostic: *Diagnostic, warnings: WarningSink) ApplyError!bool {
     if (try from_catalog.applyFromCatalog(config, entry, diagnostic)) return true;
     return switch (section) {
         .theme => appearance.applyTheme(&config.theme, entry, diagnostic),
         .bar => bar.applyBar(&config.bar, entry, diagnostic),
-        .clock => bar.applyClock(&config.clock, entry, diagnostic),
-        .tray => bar.applyTray(&config.tray, entry, diagnostic),
-        .clipboard => overlays.applyClipboard(&config.clipboard, entry, diagnostic),
-        .launcher => overlays.applyLauncher(&config.launcher, entry, diagnostic),
-        .notifications => overlays.applyNotifications(&config.notifications, entry, diagnostic),
-        .power => overlays.applyPower(&config.power, entry, diagnostic),
-        .osd => overlays.applyOsd(&config.osd, entry, diagnostic),
-        .lock => overlays.applyLock(&config.lock, entry, diagnostic),
-        .overview => overlays.applyOverview(&config.overview, entry, diagnostic),
-        .controls => controls.applyControls(&config.controls, entry, diagnostic, warnings),
+        .controls => controls.applyControls(&config.controls, entry, warnings),
         .dock => dock.applyDock(&config.dock, entry, diagnostic),
         .desktop_clock => desktop_clock.applyDesktopClock(&config.desktop_clock, entry, diagnostic),
-        .wallpaper => wallpaper.applyWallpaper(&config.wallpaper, entry, diagnostic),
-        .polkit => overlays.applyPolkit(&config.polkit, entry, diagnostic),
-        .keyring => overlays.applySwitch(&config.keyring, entry, diagnostic),
-        .settings => overlays.applySwitch(&config.settings, entry, diagnostic),
         .screenshot => screenshot.applyScreenshot(&config.screenshot, entry, diagnostic),
-        .animation => appearance.applyAnimation(&config.animation, entry, diagnostic),
+        // Every other section's keys are all applied from the catalog.
+        else => false,
     };
 }
 

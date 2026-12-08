@@ -10,9 +10,6 @@ const Name = common.Name;
 const Path = common.Path;
 
 /// Smallest and largest `[animation] duration_scale`, a duration multiplier.
-pub const min_animation_duration_scale: f32 = 0.25;
-pub const max_animation_duration_scale: f32 = 4;
-
 /// Where the colours come from.
 pub const ThemeSource = enum { static, matugen };
 

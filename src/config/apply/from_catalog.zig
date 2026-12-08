@@ -27,10 +27,15 @@ pub fn applyFromCatalog(config: *schema.Config, entry: Entry, diagnostic: *Diagn
             const range = setting.kind.int;
             field(config).* = try value_parser.parseInt(value, range.min, range.max, diagnostic);
         },
+        .float => |field| {
+            const range = setting.kind.float;
+            field(config).* = try value_parser.parseDecimal(value, range.min, range.max, diagnostic);
+        },
         .choice => |set| {
             if (!set(config, value)) return value_parser.fail(diagnostic, value_parser.not_allowed_name);
         },
         .text => |field| field(config).* = try value_parser.parseName(value, diagnostic),
+        .path => |field| field(config).* = try value_parser.parsePath(value, diagnostic),
     }
     return true;
 }

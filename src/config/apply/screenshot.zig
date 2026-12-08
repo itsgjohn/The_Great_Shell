@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Applies the `[screenshot]` section. The function returns false for a key
-//! the section lacks.
+//! Applies the `directory` and `filename` keys of `[screenshot]`; its other
+//! keys come from the catalog. Returns false for a key it does not handle.
 
 const std = @import("std");
 const ini_reader = @import("../ini_reader.zig");
@@ -13,21 +13,15 @@ const Entry = ini_reader.Entry;
 const Diagnostic = ini_reader.Diagnostic;
 const ValueError = value_parser.ValueError;
 
-/// Applies one `[screenshot]` key.
+/// Applies the `directory` and `filename` keys of `[screenshot]`; they refuse
+/// empty text, which the catalog's plain path and text kinds would accept. The
+/// other keys come from the catalog.
 pub fn applyScreenshot(target: *schema.Screenshot, entry: Entry, diagnostic: *Diagnostic) ValueError!bool {
-    const key = entry.key;
-    const value = entry.value;
-    if (std.mem.eql(u8, key, "enabled")) {
-        target.enabled = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "directory")) {
-        if (value.len == 0) return value_parser.fail(diagnostic, "directory must not be empty");
-        target.directory = try value_parser.parsePath(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "filename")) {
-        target.filename = try parseFilename(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "copy")) {
-        target.copy = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "notify")) {
-        target.notify = try value_parser.parseBool(value, diagnostic);
+    if (std.mem.eql(u8, entry.key, "directory")) {
+        if (entry.value.len == 0) return value_parser.fail(diagnostic, "directory must not be empty");
+        target.directory = try value_parser.parsePath(entry.value, diagnostic);
+    } else if (std.mem.eql(u8, entry.key, "filename")) {
+        target.filename = try parseFilename(entry.value, diagnostic);
     } else return false;
     return true;
 }
@@ -58,7 +52,6 @@ test "bad screenshot values reject the file and an unknown key warns" {
     try test_kit.expectRejected("[screenshot]\nfilename = a/b.png\n", 2);
     try test_kit.expectRejected("[screenshot]\nfilename =\n", 2);
     try test_kit.expectRejected("[screenshot]\ndirectory =\n", 2);
-    try test_kit.expectRejected("[screenshot]\ncopy = maybe\n", 2);
     var diagnostic = Diagnostic{};
     var collector = test_kit.WarningCollector{};
     _ = try apply.applyText("[screenshot]\nformat = jpeg\n", &diagnostic, collector.sink());

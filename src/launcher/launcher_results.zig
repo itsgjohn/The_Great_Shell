@@ -4,14 +4,15 @@
 //! allocation-free; the rows are kept in fixed arrays.
 
 const std = @import("std");
-const schema = @import("../config/schema.zig");
 const fuzzy = @import("fuzzy.zig");
+const catalog = @import("../settings/catalog.zig");
 const calculator = @import("calculator.zig");
 const usage_counts = @import("usage.zig");
 const Entry = @import("desktop_entry.zig").Entry;
 
-/// Most rows ever shown: the config's upper limit.
-pub const max_rows = schema.max_launcher_results;
+/// Most rows ever shown: the upper limit of `[launcher] max_results` in the
+/// settings catalog (a test below keeps the two equal).
+pub const max_rows = 20;
 
 /// What one row stands for.
 pub const Row = union(enum) {
@@ -117,4 +118,9 @@ test "the most used app comes first for an empty search" {
     results.compute(&sample_entries, &usage, "", 8);
     try testing.expectEqual(Row{ .app = 2 }, results.row(0));
     try testing.expectEqual(Row{ .app = 0 }, results.row(1));
+}
+
+test "the row capacity matches the catalog's limit for max_results" {
+    const setting = catalog.find("launcher", "max_results").?;
+    try std.testing.expectEqual(@as(u32, max_rows), setting.kind.int.max);
 }

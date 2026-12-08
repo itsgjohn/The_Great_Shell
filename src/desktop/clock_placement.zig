@@ -22,9 +22,9 @@ pub fn anchorsFor(position: schema.ClockPosition) layer_surface.Anchors {
     };
 }
 
-/// The same `margin` on every edge; margins only count on anchored edges.
+/// The same `margin` on every edge (the config limits it far below `i32`); margins only count on anchored edges.
 pub fn marginsFor(margin: u32) layer_surface.Margins {
-    const pixels: i32 = @intCast(@min(margin, schema.max_clock_margin));
+    const pixels: i32 = @intCast(@min(margin, std.math.maxInt(i32)));
     return .{ .top = pixels, .bottom = pixels, .left = pixels, .right = pixels };
 }
 

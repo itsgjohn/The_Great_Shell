@@ -9,10 +9,6 @@ const common = @import("common.zig");
 const Name = common.Name;
 
 /// Limits of `size` (the height of the main glyphs, in pixels) and `margin`.
-pub const min_clock_size = 24;
-pub const max_clock_size = 400;
-pub const max_clock_margin = 1000;
-
 /// Most output names `outputs` can list.
 pub const max_clock_outputs = 8;
 

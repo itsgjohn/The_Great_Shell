@@ -12,9 +12,6 @@ const Name = common.Name;
 pub const max_pinned = 24;
 
 /// Limits of `icon_size`, in pixels.
-pub const min_icon_size = 16;
-pub const max_icon_size = 128;
-
 /// The screen edge the dock sits on.
 pub const DockEdge = enum { bottom, left, right };
 

@@ -11,6 +11,7 @@ const theme = @import("../theme.zig");
 const apply = @import("../config/apply.zig");
 const config_writer = @import("../config/config_writer.zig");
 const ini_reader = @import("../config/ini_reader.zig");
+const from_catalog = @import("../config/apply/from_catalog.zig");
 
 const testing = std.testing;
 
@@ -73,6 +74,8 @@ test "every target has the same tag as its kind" {
         for (section.settings) |setting| {
             if (setting.target == .none) continue;
             if (std.mem.eql(u8, @tagName(setting.target), @tagName(setting.kind))) continue;
+            // A command line is a `text` setting kept in a path-sized field.
+            if (setting.target == .path and setting.kind == .text) continue;
             std.debug.print("[{s}] {s}: target {s} but kind {s}\n", .{ section.name, setting.key, @tagName(setting.target), @tagName(setting.kind) });
             return error.TargetKindMismatch;
         }
@@ -155,4 +158,87 @@ fn loadText(text: []const u8) !schema.Config {
 fn ignoreWarning(context: *anyopaque, warning: apply.Warning) void {
     _ = context;
     _ = warning;
+}
+
+test "every simple setting has a target" {
+    for (catalog.sections) |section| {
+        for (section.settings) |setting| {
+            const is_simple = switch (setting.kind) {
+                .toggle, .int, .float, .choice => true,
+                else => false,
+            };
+            if (!is_simple or setting.target != .none) continue;
+            std.debug.print("[{s}] {s} is simple but has no target\n", .{ section.name, setting.key });
+            return error.MissingTarget;
+        }
+    }
+}
+
+// Applies `[section] key = text` through the catalog on a default config.
+fn applyThroughCatalog(config: *schema.Config, section: []const u8, key: []const u8, text: []const u8) !void {
+    var diagnostic = ini_reader.Diagnostic{};
+    const entry = ini_reader.Entry{ .line_number = 1, .section = section, .key = key, .value = text };
+    try testing.expect(try from_catalog.applyFromCatalog(config, entry, &diagnostic));
+}
+
+// Fails unless `text` is applied and reads back as `expected_text`.
+fn expectRoundTrip(section: []const u8, key: []const u8, text: []const u8, expected_text: []const u8) !void {
+    var config = schema.Config{};
+    applyThroughCatalog(&config, section, key, text) catch {
+        std.debug.print("[{s}] {s} = {s} was refused\n", .{ section, key, text });
+        return error.ValueRefused;
+    };
+    var buffer: [max_value_bytes]u8 = undefined;
+    try testing.expectEqualStrings(expected_text, try valueOf(&config, section, key, &buffer));
+}
+
+fn expectCatalogRefuses(section: []const u8, key: []const u8, text: []const u8) !void {
+    var config = schema.Config{};
+    applyThroughCatalog(&config, section, key, text) catch return;
+    std.debug.print("[{s}] {s} = {s} was accepted\n", .{ section, key, text });
+    return error.ValueAccepted;
+}
+
+test "every catalog target round-trips its default, ends and bad values" {
+    const defaults = schema.Config{};
+    for (catalog.sections) |section| {
+        for (section.settings) |setting| {
+            if (setting.target == .none) continue;
+            var default_buffer: [max_value_bytes]u8 = undefined;
+            const default_text = try valueOf(&defaults, section.name, setting.key, &default_buffer);
+            try expectRoundTrip(section.name, setting.key, default_text, default_text);
+            try expectTargetEnds(section.name, setting);
+        }
+    }
+}
+
+fn expectTargetEnds(section: []const u8, setting: catalog.Setting) !void {
+    var buffer: [64]u8 = undefined;
+    switch (setting.kind) {
+        .int => |range| {
+            const min_text = try std.fmt.bufPrint(&buffer, "{d}", .{range.min});
+            try expectRoundTrip(section, setting.key, min_text, min_text);
+            var max_buffer: [64]u8 = undefined;
+            const max_text = try std.fmt.bufPrint(&max_buffer, "{d}", .{range.max});
+            try expectRoundTrip(section, setting.key, max_text, max_text);
+            try expectCatalogRefuses(section, setting.key, try std.fmt.bufPrint(&buffer, "{d}", .{range.max + 1}));
+            if (range.min > 0) try expectCatalogRefuses(section, setting.key, try std.fmt.bufPrint(&buffer, "{d}", .{range.min - 1}));
+            try expectCatalogRefuses(section, setting.key, "banana");
+        },
+        .float => |range| {
+            try expectCatalogRefuses(section, setting.key, try std.fmt.bufPrint(&buffer, "{d}", .{range.max + range.step}));
+            try expectCatalogRefuses(section, setting.key, try std.fmt.bufPrint(&buffer, "{d}", .{range.min - range.step}));
+            try expectCatalogRefuses(section, setting.key, "banana");
+        },
+        .choice => |names| {
+            for (names) |name| try expectRoundTrip(section, setting.key, name, name);
+            try expectCatalogRefuses(section, setting.key, "no_such_name");
+        },
+        .toggle => {
+            try expectRoundTrip(section, setting.key, "true", "true");
+            try expectRoundTrip(section, setting.key, "false", "false");
+            try expectCatalogRefuses(section, setting.key, "maybe");
+        },
+        else => {},
+    }
 }

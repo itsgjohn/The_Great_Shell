@@ -32,30 +32,10 @@ pub const Bar = bar.Bar;
 pub const Clock = bar.Clock;
 pub const Tray = bar.Tray;
 
-pub const min_animation_duration_scale = appearance.min_animation_duration_scale;
-pub const max_animation_duration_scale = appearance.max_animation_duration_scale;
 pub const ThemeSource = appearance.ThemeSource;
 pub const Animation = appearance.Animation;
 pub const Theme = appearance.Theme;
 
-pub const min_clipboard_entries = overlays.min_clipboard_entries;
-pub const max_clipboard_entries = overlays.max_clipboard_entries;
-pub const min_clipboard_entry_bytes = overlays.min_clipboard_entry_bytes;
-pub const max_clipboard_entry_bytes = overlays.max_clipboard_entry_bytes;
-pub const min_notification_timeout_ms = overlays.min_notification_timeout_ms;
-pub const max_notification_timeout_ms = overlays.max_notification_timeout_ms;
-pub const min_notification_popups = overlays.min_notification_popups;
-pub const max_notification_popups = overlays.max_notification_popups;
-pub const min_notification_history = overlays.min_notification_history;
-pub const max_notification_history = overlays.max_notification_history;
-pub const min_launcher_results = overlays.min_launcher_results;
-pub const max_launcher_results = overlays.max_launcher_results;
-pub const min_launcher_width = overlays.min_launcher_width;
-pub const max_launcher_width = overlays.max_launcher_width;
-pub const min_osd_timeout_ms = overlays.min_osd_timeout_ms;
-pub const max_osd_timeout_ms = overlays.max_osd_timeout_ms;
-pub const min_overview_columns = overlays.min_overview_columns;
-pub const max_overview_columns = overlays.max_overview_columns;
 pub const NotificationCorner = overlays.NotificationCorner;
 pub const Notifications = overlays.Notifications;
 pub const OsdPosition = overlays.OsdPosition;
@@ -68,15 +48,10 @@ pub const Overview = overlays.Overview;
 pub const Clipboard = overlays.Clipboard;
 
 pub const max_pinned_apps = dock.max_pinned;
-pub const min_dock_icon_size = dock.min_icon_size;
-pub const max_dock_icon_size = dock.max_icon_size;
 pub const DockEdge = dock.DockEdge;
 pub const PinList = dock.PinList;
 pub const Dock = dock.Dock;
 
-pub const min_clock_size = desktop_clock.min_clock_size;
-pub const max_clock_size = desktop_clock.max_clock_size;
-pub const max_clock_margin = desktop_clock.max_clock_margin;
 pub const ClockFace = desktop_clock.ClockFace;
 pub const ClockPosition = desktop_clock.ClockPosition;
 pub const OutputList = desktop_clock.OutputList;
@@ -86,8 +61,6 @@ pub const MatugenMode = wallpaper.MatugenMode;
 pub const Wallpaper = wallpaper.Wallpaper;
 pub const Screenshot = screenshot.Screenshot;
 
-pub const min_controls_width = controls.min_controls_width;
-pub const max_controls_width = controls.max_controls_width;
 pub const ControlsSection = controls.ControlsSection;
 pub const QuickToggle = controls.QuickToggle;
 pub const ControlsEdge = controls.ControlsEdge;

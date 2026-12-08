@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Applies the `[dock]` section. The function returns false for a key the
-//! section lacks.
+//! Applies the `pinned` list of `[dock]`; its other keys come from the
+//! catalog. Returns false for a key it does not handle.
 
 const std = @import("std");
 const ini_reader = @import("../ini_reader.zig");
@@ -13,27 +13,13 @@ const Entry = ini_reader.Entry;
 const Diagnostic = ini_reader.Diagnostic;
 const ValueError = value_parser.ValueError;
 
-/// Applies one `[dock]` key.
+/// Applies the `pinned` list of `[dock]`; the other keys come from the catalog.
 pub fn applyDock(target: *schema.Dock, entry: Entry, diagnostic: *Diagnostic) ValueError!bool {
-    const key = entry.key;
-    const value = entry.value;
-    if (std.mem.eql(u8, key, "enabled")) {
-        target.enabled = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "edge")) {
-        target.edge = try value_parser.parseEnum(schema.DockEdge, value, diagnostic);
-    } else if (std.mem.eql(u8, key, "icon_size")) {
-        target.icon_size = try value_parser.parseInt(value, schema.min_dock_icon_size, schema.max_dock_icon_size, diagnostic);
-    } else if (std.mem.eql(u8, key, "pinned")) {
-        target.pinned = try parsePinned(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "reserve")) {
-        target.reserve = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "auto_hide")) {
-        target.auto_hide = try value_parser.parseBool(value, diagnostic);
-    } else return false;
+    if (!std.mem.eql(u8, entry.key, "pinned")) return false;
+    target.pinned = try parsePinned(entry.value, diagnostic);
     return true;
 }
 
-// Reads a comma separated list of desktop ids.
 fn parsePinned(text: []const u8, diagnostic: *Diagnostic) ValueError!schema.PinList {
     var list = schema.PinList{};
     var ids = ini_reader.splitList(text);
@@ -59,6 +45,4 @@ test "the dock section is applied and checked" {
     try std.testing.expectEqual(@as(u32, 48), dock.icon_size);
     try std.testing.expectEqual(@as(usize, 2), dock.pinned.slice().len);
     try std.testing.expectEqualStrings("firefox", dock.pinned.slice()[1].slice());
-    try test_kit.expectRejected("[dock]\nedge = top\n", 2);
-    try test_kit.expectRejected("[dock]\nicon_size = 4\n", 2);
 }

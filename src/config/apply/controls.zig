@@ -14,28 +14,17 @@ const Entry = ini_reader.Entry;
 const Diagnostic = ini_reader.Diagnostic;
 const ValueError = value_parser.ValueError;
 
-/// Applies one `[controls]` key; unknown list names go to `warnings`.
-pub fn applyControls(target: *schema.Controls, entry: Entry, diagnostic: *Diagnostic, warnings: apply.WarningSink) ValueError!bool {
-    const key = entry.key;
-    const value = entry.value;
-    if (std.mem.eql(u8, key, "enabled")) {
-        target.enabled = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "edge")) {
-        target.edge = try value_parser.parseEnum(schema.ControlsEdge, value, diagnostic);
-    } else if (std.mem.eql(u8, key, "width")) {
-        target.width = try value_parser.parseInt(value, schema.min_controls_width, schema.max_controls_width, diagnostic);
-    } else if (std.mem.eql(u8, key, "sections")) {
+/// Applies the `sections` and `toggles` lists of `[controls]`; the other keys
+/// come from the catalog. Unknown list names go to `warnings`.
+pub fn applyControls(target: *schema.Controls, entry: Entry, warnings: apply.WarningSink) bool {
+    if (std.mem.eql(u8, entry.key, "sections")) {
         target.sections = parseNames(schema.SectionList, entry, warnings);
-    } else if (std.mem.eql(u8, key, "toggles")) {
+    } else if (std.mem.eql(u8, entry.key, "toggles")) {
         target.toggles = parseNames(schema.ToggleList, entry, warnings);
-    } else if (std.mem.eql(u8, key, "settings_command")) {
-        target.settings_command = try value_parser.parsePath(value, diagnostic);
     } else return false;
     return true;
 }
 
-// Reads a comma separated list of names; unknown ones are reported and
-// skipped, repeated ones are kept once.
 fn parseNames(comptime List: type, entry: Entry, warnings: apply.WarningSink) List {
     const Item = @typeInfo(@FieldType(List, "items")).array.child;
     var list = List{};
@@ -66,8 +55,6 @@ test "the controls section is applied and checked" {
     try std.testing.expectEqualSlices(schema.ControlsSection, &.{ .media, .header }, controls.sections.slice());
     try std.testing.expectEqualSlices(schema.QuickToggle, &.{.dnd}, controls.toggles.slice());
     try std.testing.expectEqualStrings("ryoku-settings --page bar", controls.settings_command.slice());
-    try test_kit.expectRejected("[controls]\nwidth = 100\n", 2);
-    try test_kit.expectRejected("[controls]\nedge = top\n", 2);
 }
 
 test "unknown section and toggle names warn and are skipped" {

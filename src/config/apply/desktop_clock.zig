@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Applies the `[desktop_clock]` section. The function returns false for a
-//! key the section lacks.
+//! Applies the `outputs` and `color` keys of `[desktop_clock]`; its other keys
+//! come from the catalog. Returns false for a key it does not handle.
 
 const std = @import("std");
 const ini_reader = @import("../ini_reader.zig");
@@ -17,35 +17,17 @@ const ValueError = value_parser.ValueError;
 /// The word that lists every output.
 const all_outputs = "all";
 
-/// Applies one `[desktop_clock]` key.
+/// Applies the `outputs` and `color` keys of `[desktop_clock]`; the other keys
+/// come from the catalog.
 pub fn applyDesktopClock(target: *schema.DesktopClock, entry: Entry, diagnostic: *Diagnostic) ValueError!bool {
-    const key = entry.key;
-    const value = entry.value;
-    if (std.mem.eql(u8, key, "enabled")) {
-        target.enabled = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "face")) {
-        target.face = try value_parser.parseEnum(schema.ClockFace, value, diagnostic);
-    } else if (std.mem.eql(u8, key, "position")) {
-        target.position = try value_parser.parseEnum(schema.ClockPosition, value, diagnostic);
-    } else if (std.mem.eql(u8, key, "margin")) {
-        target.margin = try value_parser.parseInt(value, 0, schema.max_clock_margin, diagnostic);
-    } else if (std.mem.eql(u8, key, "size")) {
-        target.size = try value_parser.parseInt(value, schema.min_clock_size, schema.max_clock_size, diagnostic);
-    } else if (std.mem.eql(u8, key, "date")) {
-        target.date = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "seconds")) {
-        target.seconds = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "format_12h")) {
-        target.format_12h = try value_parser.parseBool(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "outputs")) {
-        target.outputs = try parseOutputs(value, diagnostic);
-    } else if (std.mem.eql(u8, key, "color")) {
-        target.color = try parseRole(value, diagnostic);
+    if (std.mem.eql(u8, entry.key, "outputs")) {
+        target.outputs = try parseOutputs(entry.value, diagnostic);
+    } else if (std.mem.eql(u8, entry.key, "color")) {
+        target.color = try parseRole(entry.value, diagnostic);
     } else return false;
     return true;
 }
 
-// Reads `all` or a comma separated list of output names.
 fn parseOutputs(text: []const u8, diagnostic: *Diagnostic) ValueError!schema.OutputList {
     var list = schema.OutputList{};
     if (std.mem.eql(u8, std.mem.trim(u8, text, " "), all_outputs)) return list;
@@ -89,8 +71,5 @@ test "all outputs and bad values" {
     var collector = test_kit.WarningCollector{};
     const config = try apply.applyText("[desktop_clock]\noutputs = all\n", &diagnostic, collector.sink());
     try std.testing.expectEqual(@as(usize, 0), config.desktop_clock.outputs.len);
-    try test_kit.expectRejected("[desktop_clock]\nface = roman\n", 2);
-    try test_kit.expectRejected("[desktop_clock]\nposition = middle\n", 2);
-    try test_kit.expectRejected("[desktop_clock]\nsize = 4\n", 2);
     try test_kit.expectRejected("[desktop_clock]\ncolor = chartreuse\n", 2);
 }

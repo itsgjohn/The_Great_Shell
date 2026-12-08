@@ -32,11 +32,11 @@ Before/after: `/work/.scratch/config-before.txt` (4077 lines, KEEP until stage 2
 
 ## Stage 2: Remaining sections and the round-trip test
 Model: sonnet
-Status: pending
+Status: done
 Do: Move every other simple key the same way; keep hand-written apply only for the special keys listed above. Replace per-key rejected-value tests with one table-driven round trip over the catalog (each key: default, min, max, below min, above max, bad text).
 Context: See Shared context and stage 1 Notes.
 Check: build + tests pass; recorded results identical; all `scripts/check-*.sh` PASS.
-Notes:
+Notes: Every simple toggle/int/float/choice/text/path key now has a catalog target (accessors per group in `src/settings/targets/*.zig`; `Target` gained `float` and `path`; a `text`-kind command may use a `path` target). All `schema.min_*/max_*` range constants are gone; ranges live in `catalog.zig`. Hand-written apply stays only for theme roles, bar/controls/dock lists, desktop_clock outputs/color, screenshot directory/filename. `overlays.zig`/`wallpaper.zig` became `overlays_test.zig`/`wallpaper_test.zig`. `launcher_results.max_rows = 20` is a capacity checked against the catalog by a test; `clock_placement` clamps to i32. New table-driven round-trip test in `catalog_test.zig`; per-key rejected tests removed. Recorded config results identical (cmp).
 
 ## Stage 3: Docs and context
 Model: haiku

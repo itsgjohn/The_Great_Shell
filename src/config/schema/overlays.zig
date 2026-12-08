@@ -11,33 +11,10 @@ const Path = common.Path;
 
 /// Limits of the `[clipboard]` numbers: unstarred entries kept, and bytes
 /// of one entry (larger selections are skipped).
-pub const min_clipboard_entries = 1;
-pub const max_clipboard_entries = 1000;
-pub const min_clipboard_entry_bytes = 1024;
-pub const max_clipboard_entry_bytes = 64 * 1024 * 1024;
-
 /// Limits of the `[notifications]` numbers.
-pub const min_notification_timeout_ms = 500;
-pub const max_notification_timeout_ms = 120_000;
-pub const min_notification_popups = 1;
-pub const max_notification_popups = 10;
-pub const min_notification_history = 1;
-pub const max_notification_history = 500;
-
 /// Limits of the `[launcher]` numbers.
-pub const min_launcher_results = 1;
-pub const max_launcher_results = 20;
-pub const min_launcher_width = 240;
-pub const max_launcher_width = 1600;
-
 /// Limits of `[osd] timeout_ms`.
-pub const min_osd_timeout_ms = 200;
-pub const max_osd_timeout_ms = 10_000;
-
 /// Limits of `[overview] columns`; the grid holds the nine tags.
-pub const min_overview_columns = 1;
-pub const max_overview_columns = 9;
-
 /// Which screen corner notification popups stack in.
 pub const NotificationCorner = enum { top_right, top_left, bottom_right, bottom_left };
 
