@@ -70,7 +70,7 @@ pub fn run(
     const signal_fd = try stop_signals.open();
     defer _ = linux.close(signal_fd);
 
-    var watcher = openWatcher(store);
+    var watcher = openWatcher(io, store);
     defer if (watcher) |*open_watcher| open_watcher.deinit();
 
     var sources = Sources.init(io, allocator, environment);
@@ -154,10 +154,11 @@ fn waitAndRead(connection: *Connection, poll_fds: []posix.pollfd, timeout_ms: i3
     }
 }
 
-// Watches the directory of the config file; null when there is no file or
-// the directory cannot be watched (the `reload` command still works).
-fn openWatcher(store: *const ConfigStore) ?ConfigWatcher {
+// Watches the directory of the config file, creating it first so a config
+// written later is seen; null when there is no config path or the directory
+// cannot be made or watched (the `reload` command still works).
+fn openWatcher(io: std.Io, store: *const ConfigStore) ?ConfigWatcher {
     const file_path = store.filePath() orelse return null;
     const directory = std.fs.path.dirname(file_path) orelse return null;
-    return ConfigWatcher.init(directory);
+    return ConfigWatcher.initCreating(io, directory);
 }

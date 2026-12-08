@@ -11,5 +11,7 @@ pub const layer_surface = @import("wayland/layer_surface.zig");
 pub const shm_buffer = @import("wayland/shm_buffer.zig");
 /// The seat's keyboard and its key events.
 pub const keyboard = @import("wayland/keyboard.zig");
+/// The timer that repeats a held key; a keyboard needs one.
+pub const key_repeat = @import("wayland/key_repeat.zig");
 /// Colours for filling a buffer.
 pub const Rgb = @import("theme.zig").Rgb;

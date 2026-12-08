@@ -14,6 +14,7 @@ const LayerSurface = shell.layer_surface.LayerSurface;
 const ShmBuffer = shell.shm_buffer.ShmBuffer;
 const Keyboard = shell.keyboard.Keyboard;
 const KeyEvent = shell.keyboard.KeyEvent;
+const KeyRepeat = shell.key_repeat.KeyRepeat;
 
 const usage_text = "Usage: key-probe <seconds>\n";
 const usage_status = 2;
@@ -62,7 +63,11 @@ pub fn main(init: std.process.Init) !u8 {
         .keyboard = .exclusive,
     });
     defer surface.destroy();
-    const keyboard = try Keyboard.create(allocator, connection);
+    // The keyboard repeats held keys with this timer; it is closed after the
+    // keyboard, which uses it until `destroy`.
+    var repeat = try KeyRepeat.open();
+    defer repeat.close();
+    const keyboard = try Keyboard.create(allocator, connection, &repeat);
     defer keyboard.destroy();
 
     var record: Record = .{};
@@ -74,7 +79,7 @@ pub fn main(init: std.process.Init) !u8 {
         try connection.dispatchPending();
         if (surface.needs_draw) buffer = try draw(allocator, connection, surface, buffer);
         drainKeys(keyboard, &record);
-        try waitForEvents(connection, keyboard, deadline_ms - nowMs());
+        try waitForEvents(connection, keyboard, &repeat, deadline_ms - nowMs());
     }
     std.log.info("key-probe: typed \"{s}\"", .{record.typed[0..record.typed_len]});
     std.log.info("key-probe: repeats {d}", .{record.repeats});
@@ -117,11 +122,11 @@ fn logKey(key: KeyEvent.Key, record: *Record) void {
 }
 
 // Waits for the compositor or the repeat timer, at most `timeout_ms`.
-fn waitForEvents(connection: *Connection, keyboard: *Keyboard, timeout_ms: i64) !void {
+fn waitForEvents(connection: *Connection, keyboard: *Keyboard, repeat: *const KeyRepeat, timeout_ms: i64) !void {
     if (!connection.prepareRead()) return;
     var poll_fds = [_]posix.pollfd{
         .{ .fd = connection.fd(), .events = posix.POLL.IN, .revents = 0 },
-        .{ .fd = keyboard.repeatFd(), .events = posix.POLL.IN, .revents = 0 },
+        .{ .fd = repeat.fd(), .events = posix.POLL.IN, .revents = 0 },
     };
     connection.flush() catch |err| {
         connection.cancelRead();

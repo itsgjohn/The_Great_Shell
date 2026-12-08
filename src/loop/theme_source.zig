@@ -58,7 +58,8 @@ pub const ThemeSource = struct {
         };
         self.path_length = resolved.len;
         const parts = colors_path.split(resolved);
-        self.watcher = ConfigWatcher.init(parts.directory);
+        // Created when missing, so matugen writing the file later is still seen.
+        self.watcher = ConfigWatcher.initCreating(self.io, parts.directory);
         // The result matters only to `process`; at sync `show` follows anyway.
         _ = self.readFile();
     }

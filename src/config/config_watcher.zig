@@ -47,6 +47,18 @@ pub const ConfigWatcher = struct {
         return .{ .inotify_fd = inotify_fd };
     }
 
+    /// Like `init`, but first creates `directory` (and its parents) when it
+    /// is missing. On a fresh system `~/.config/ryoku` does not exist yet;
+    /// without this, a config written later (by `preset apply`, the settings
+    /// window or an editor) would never be noticed until a restart.
+    pub fn initCreating(io: std.Io, directory: []const u8) ?ConfigWatcher {
+        std.Io.Dir.cwd().createDirPath(io, directory) catch |err| {
+            std.log.info("config: cannot create {s} ({s}), not watching for changes", .{ directory, @errorName(err) });
+            return null;
+        };
+        return init(directory);
+    }
+
     /// Stops watching and closes the descriptor.
     pub fn deinit(self: *ConfigWatcher) void {
         _ = linux.close(self.inotify_fd);
@@ -140,4 +152,18 @@ test "an unrelated file is not reported" {
 
 test "a missing directory gives no watcher" {
     try std.testing.expect(ConfigWatcher.init(".zig-cache/tmp/does-not-exist-ever") == null);
+}
+
+test "initCreating makes a missing directory and then sees shell.conf written there" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var directory_buffer: [128]u8 = undefined;
+    // Two levels deep, like ~/.config/ryoku when ~/.config is missing too.
+    const directory = try std.fmt.bufPrint(&directory_buffer, ".zig-cache/tmp/{s}/config/ryoku", .{tmp.sub_path});
+    var watcher = ConfigWatcher.initCreating(std.testing.io, directory) orelse return error.WatchFailed;
+    defer watcher.deinit();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "config/ryoku/shell.conf", .data = "[bar]\n" });
+
+    try std.testing.expect(watcher.drain());
 }
